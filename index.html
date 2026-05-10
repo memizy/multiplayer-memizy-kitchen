@@ -186,10 +186,10 @@
     @keyframes pulseHint { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.06)} }
 
     /* stun */
-    #stun-overlay { position: absolute; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(239,35,60,.3); pointer-events: none; }
-    #stun-overlay.on { display: flex; }
-    #stun-text { font-size: 36px; font-weight: 900; animation: shake .25s infinite; }
-    #stun-cd { font-size: 22px; color: #fca; font-weight: 800; }
+    #stun-overlay { position: absolute; inset: 0; z-index: 60; display: none; align-items: center; justify-content: flex-start; padding-top: 15%; background: rgba(239,35,60,.15); box-shadow: inset 0 0 100px rgba(239,35,60,.5); pointer-events: none; }
+    #stun-overlay.on { display: flex; flex-direction: column; }
+    #stun-text { font-size: 28px; font-weight: 900; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.5); animation: shake .25s infinite; background: #ef233c; padding: 8px 24px; border-radius: 16px; border: 3px solid #fff; }
+    #stun-cd { font-size: 20px; color: #fff; font-weight: 800; background: #120900; padding: 4px 16px; border-radius: 12px; margin-top: 8px; border: 2px solid rgba(255,255,255,0.2); }
     @keyframes shake { 0%,100%{transform:translateX(0)} 33%{transform:translateX(-5px)} 66%{transform:translateX(5px)} }
 
     /* floating msg */
@@ -687,10 +687,10 @@ const playerTargets = {};
 const playerCurPos  = {};
 
 const STATIONS = [
-  { id:'fridge',  label:'🧊 Fridge',   col:0x3b82f6, pos:[-4,0.5,-3] },
-  { id:'prep',    label:'🔪 Prep',     col:0xf59e0b, pos:[ 0,0.5,-3] },
-  { id:'stove',   label:'🔥 Stove',    col:0xef4444, pos:[ 4,0.5,-3] },
-  { id:'service', label:'🛎 Service',  col:0x22c55e, pos:[ 0,0.5, 3] },
+  { id:'fridge',  label:'🧊 Fridge',   col:0xe0e7ff, pos:[-4,0.5,-3] },
+  { id:'prep',    label:'🔪 Prep',     col:0xfcd34d, pos:[ 0,0.5,-3] },
+  { id:'stove',   label:'🔥 Stove',    col:0x1e293b, pos:[ 4,0.5,-3] },
+  { id:'service', label:'🛎 Service',  col:0x34d399, pos:[ 0,0.5, 3] },
 ];
 
 function initKitchen() {
@@ -701,89 +701,70 @@ function initKitchen() {
   ren3.setPixelRatio(Math.min(devicePixelRatio,2));
   ren3.setClearColor(0x100600,1);
   ren3.shadowMap.enabled = true;
-
   scene3 = new THREE.Scene();
-  scene3.fog = new THREE.Fog(0x120a03, 16, 34);
+  scene3.fog = new THREE.Fog(0x1e293b, 16, 34);
 
-  // frontal "chessboard" camera (player-facing)
   cam3 = new THREE.PerspectiveCamera(44, canvas.clientWidth / canvas.clientHeight, 0.1, 120);
   cam3.position.set(0, 13.4, 17.8);
   cam3.lookAt(0, 0.4, -1.2);
 
-  // lights
-  scene3.add(new THREE.HemisphereLight(0xfff0dd, 0x140900, 0.85));
-  scene3.add(new THREE.AmbientLight(0xffe0bd,.32));
-  const dl = new THREE.DirectionalLight(0xffe8cc,1.05);
-  dl.position.set(8,12,6); dl.castShadow=true; scene3.add(dl);
-  const rim = new THREE.DirectionalLight(0xff6b35, 0.45);
-  rim.position.set(-8, 7, -10);
-  scene3.add(rim);
-  const pl = new THREE.PointLight(0xff6b35,.7,14); pl.position.set(0,4,0); scene3.add(pl);
+  // Brighter, cleaner lighting
+  scene3.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.9));
+  scene3.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.2);
+  dl.position.set(8, 15, 10); dl.castShadow = true;
+  dl.shadow.mapSize.width = 1024; dl.shadow.mapSize.height = 1024;
+  scene3.add(dl);
 
-  // floor
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(18,14), new THREE.MeshStandardMaterial({color:0x2a1302, roughness:0.92, metalness:0.05}));
+  // Clean Tile Floor
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24,16), new THREE.MeshStandardMaterial({color:0xdddddd, roughness:0.8, metalness:0.1}));
   floor.rotation.x = -Math.PI/2; floor.receiveShadow=true; scene3.add(floor);
-  for (let x=-8;x<=8;x+=2) for(let z=-6;z<=6;z+=2) {
+  for (let x=-10;x<=10;x+=2) for(let z=-6;z<=6;z+=2) {
     const even=(Math.floor(x/2)+Math.floor(z/2))%2===0;
-    const t=new THREE.Mesh(new THREE.BoxGeometry(1.85,.05,1.85),new THREE.MeshStandardMaterial({color:even?0xd2ab6a:0x8a5a2a, roughness:0.82, metalness:0.04}));
-    t.position.set(x,.025,z); scene3.add(t);
+    const t=new THREE.Mesh(new THREE.BoxGeometry(1.9,.05,1.9),new THREE.MeshStandardMaterial({color:even?0xf8fafc:0x94a3b8, roughness:0.7, metalness:0.1}));
+    t.position.set(x,.025,z); t.receiveShadow=true; scene3.add(t);
   }
 
-  // overcooked-like counter line so kitchen feels like a workspace
-  const counterMat = new THREE.MeshStandardMaterial({ color:0x5c2f13, roughness:0.78, metalness:0.06 });
-  const topMat = new THREE.MeshStandardMaterial({ color:0x84512a, roughness:0.42, metalness:0.1 });
+  // Counters (Dark base, clean white tops)
+  const counterMat = new THREE.MeshStandardMaterial({ color:0x334155, roughness:0.6, metalness:0.2 });
+  const topMat = new THREE.MeshStandardMaterial({ color:0xf1f5f9, roughness:0.3, metalness:0.05 });
   [-5.5, -2.2, 1.1, 4.4].forEach((x) => {
     const base = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.15, 1.8), counterMat);
-    base.position.set(x, 0.58, -3);
+    base.position.set(x, 0.58, -3); base.castShadow=true; base.receiveShadow=true;
     scene3.add(base);
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.9), topMat);
-    top.position.set(x, 1.22, -3);
+    top.position.set(x, 1.22, -3); top.castShadow=true; top.receiveShadow=true;
     scene3.add(top);
   });
 
-  // ingredient props: many items visible at all times
+  // Food Props
   const foodColors = [0xe53935, 0xf59e0b, 0x22c55e, 0xfacc15, 0x7dd3fc, 0xf97316];
-  const foodGeo = [
-    new THREE.SphereGeometry(0.14, 10, 10),
-    new THREE.BoxGeometry(0.2, 0.15, 0.2),
-    new THREE.CylinderGeometry(0.08, 0.08, 0.18, 10),
-  ];
-  const cratePositions = [
-    [-4.9, 1.35, -3.35], [-4.35, 1.35, -2.9], [-3.9, 1.35, -3.25],
-    [-1.8, 1.35, -3.3],  [-1.25, 1.35, -2.9], [-0.8, 1.35, -3.25],
-    [1.5, 1.35, -3.35],  [2.0, 1.35, -2.9],   [2.45, 1.35, -3.25],
-    [4.7, 1.35, -3.35],  [5.2, 1.35, -2.9],   [5.65, 1.35, -3.25],
-  ];
+  const foodGeo = [ new THREE.SphereGeometry(0.14, 16, 16), new THREE.BoxGeometry(0.2, 0.15, 0.2), new THREE.CylinderGeometry(0.08, 0.08, 0.18, 12) ];
+  const cratePositions = [ [-4.9, 1.35, -3.35], [-4.35, 1.35, -2.9], [-1.8, 1.35, -3.3], [1.5, 1.35, -3.35], [2.0, 1.35, -2.9], [4.7, 1.35, -3.35], [5.2, 1.35, -2.9] ];
   cratePositions.forEach((p, i) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: foodColors[i % foodColors.length],
-      roughness: 0.35,
-      metalness: 0.04,
-      emissive: foodColors[i % foodColors.length],
-      emissiveIntensity: 0.06,
-    });
+    const mat = new THREE.MeshStandardMaterial({ color: foodColors[i % foodColors.length], roughness: 0.35, metalness: 0.1 });
     const mesh = new THREE.Mesh(foodGeo[i % foodGeo.length], mat);
-    mesh.position.set(p[0], p[1], p[2]);
-    scene3.add(mesh);
+    mesh.position.set(p[0], p[1], p[2]); mesh.castShadow=true; scene3.add(mesh);
   });
 
-  // stations
+  // Stations
   STATIONS.forEach(def => {
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8,1,1.8),
-      new THREE.MeshStandardMaterial({ color:def.col, roughness:0.45, metalness:0.08, emissive:def.col, emissiveIntensity:0.08 })
-    );
-    m.position.set(...def.pos); m.castShadow=true; m.userData.sid=def.id; scene3.add(m);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1.8,1.3,1.8), new THREE.MeshStandardMaterial({ color:def.col, roughness:0.4, metalness:0.1 }));
+    m.position.set(def.pos[0], 0.65, def.pos[2]); m.castShadow=true; m.receiveShadow=true; m.userData.sid=def.id; scene3.add(m);
     meshByStation[def.id]=m;
-    const top=new THREE.Mesh(new THREE.BoxGeometry(1.55,.12,1.55),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.12}));
-    top.position.set(def.pos[0],def.pos[1]+.56,def.pos[2]); scene3.add(top);
+    
+    let topColor = 0xffffff;
+    if(def.id === 'stove') topColor = 0xef4444;
+    if(def.id === 'prep') topColor = 0xd97706;
+    const top=new THREE.Mesh(new THREE.BoxGeometry(1.6,.1,1.6),new THREE.MeshStandardMaterial({color:topColor, emissive:def.id==='stove'?0xef4444:0x000000, emissiveIntensity:def.id==='stove'?0.6:0}));
+    top.position.set(def.pos[0],1.35,def.pos[2]); top.castShadow=true; scene3.add(top);
   });
 
-  // walls
-  const wmat=new THREE.MeshStandardMaterial({color:0x3a1c00, roughness:0.95, metalness:0.02});
+  // Walls
+  const wmat=new THREE.MeshStandardMaterial({color:0x1e293b, roughness:0.9});
   [[16,4,.3,0,2,-5.8],[.3,4,14,-7.4,2,0],[.3,4,14,7.4,2,0]].forEach(([w,h,d,x,y,z])=>{
     const wall=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),wmat);
-    wall.position.set(x,y,z); scene3.add(wall);
+    wall.position.set(x,y,z); wall.receiveShadow=true; scene3.add(wall);
   });
 
   function onResize() {
@@ -792,10 +773,7 @@ function initKitchen() {
     cam3.aspect=W/H; cam3.updateProjectionMatrix();
   }
   window.addEventListener('resize',onResize);
-  if (window.ResizeObserver) {
-    const ro = new ResizeObserver(onResize);
-    ro.observe(canvas);
-  }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(onResize); ro.observe(canvas); }
   onResize();
 
   (function loop(){
@@ -814,19 +792,26 @@ function initKitchen() {
 
 function getOrMakePlayerMesh(pid, colorNum) {
   if (playerMeshes[pid]) return playerMeshes[pid];
-  const g=new THREE.Group();
-  const bmat=new THREE.MeshLambertMaterial({color:colorNum});
-  const body=new THREE.Mesh(new THREE.CylinderGeometry(.21,.21,.58,8),bmat);
-  body.position.y=.54; g.add(body);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.23,8,8),bmat);
-  head.position.y=1.02; g.add(head);
-  const wmat2=new THREE.MeshLambertMaterial({color:0xffffff});
-  const brim=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.05,8),wmat2);
-  brim.position.y=1.27; g.add(brim);
-  const hat=new THREE.Mesh(new THREE.CylinderGeometry(.20,.26,.32,8),wmat2);
-  hat.position.y=1.45; g.add(hat);
+  const g = new THREE.Group();
+  
+  // Body (Capsule)
+  const bmat = new THREE.MeshStandardMaterial({color:colorNum, roughness:0.5, metalness: 0.1});
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.4, 4, 16), bmat);
+  body.position.y = 0.55; body.castShadow = true; g.add(body);
+  
+  // Head
+  const wmat = new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.6});
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), wmat);
+  head.position.y = 1.15; head.castShadow = true; g.add(head);
+  
+  // Chef Hat
+  const hatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.2, 16), wmat);
+  hatBase.position.y = 1.4; hatBase.castShadow = true; g.add(hatBase);
+  const hatTop = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), wmat);
+  hatTop.position.y = 1.55; hatTop.scale.set(1, 0.7, 1); hatTop.castShadow = true; g.add(hatTop);
+  
   scene3.add(g);
-  playerMeshes[pid]=g;
+  playerMeshes[pid] = g;
   return g;
 }
 
