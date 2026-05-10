@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kitchen Quiz Co-op</title>
+
+  <script type="application/oqse-manifest+json">
+  {
+    "$schema": "https://memizy.com/schemas/oqse-manifest/v1.0.json",
+    "version": "0.1",
+    "pluginVersion": "1.0.0",
+    "minOqseVersion": "0.1",
+    "maxOqseVersion": "1.99",
+    "id": "https://memizy.github.io/kitchen-quiz-coop/",
+    "appName": "Kitchen Quiz Co-op",
+    "description": "Cooperative multiplayer restaurant kitchen game — answer questions to cook orders!",
+    "author": { "name": "Memizy Team", "role": "Creator", "url": "https://memizy.com" },
+    "locales": ["en"],
+    "tags": ["quiz", "multiplayer", "game", "kitchen", "coop"],
+    "emoji": "🍳",
+    "studyMode": "game",
+    "questionDensity": "medium",
+    "capabilities": {
+      "actions": ["render"],
+      "types": ["mcq-single", "mcq-multi", "true-false", "match-pairs", "sort-items", "short-answer"],
+      "assets": { "image": ["*"], "audio": ["*"], "video": ["*"], "model": null },
+      "features": ["markdown", "math", "html"]
+    },
+    "appSpecific": {
+      "memizy": {
+        "multiplayerSdk": {
+          "apiVersion": "0.4",
+          "minimumHostApiVersion": "0.4",
+          "customSyncScreen": false,
+          "hasSettingsScreen": true,
+          "players": { "min": 1, "max": 30, "recommended": 6 },
+          "supportsLateJoin": true,
+          "supportsReconnect": true,
+          "supportsTeams": false,
+          "requiresHostScreen": true,
+          "clientOrientation": "portrait"
+        }
+      }
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="https://esm.sh/katex@0.16/dist/katex.min.css">
+
+  <script type="importmap">
+  {
+    "imports": {
+      "dompurify": "https://esm.sh/dompurify@3",
+      "marked": "https://esm.sh/marked@12",
+      "katex": "https://esm.sh/katex@0.16",
+      "marked-katex-extension": "https://esm.sh/marked-katex-extension@5",
+      "@memizy/multiplayer-sdk": "https://esm.sh/@memizy/multiplayer-sdk@0.4.1",
+      "three": "https://esm.sh/three@0.160.0"
+    }
+  }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f0800;
+      --accent: #ff6b35;
+      --accent2: #ffd166;
+      --green: #06d6a0;
+      --red: #ef233c;
+      --blue: #3b82f6;
+      --panel: rgba(18,9,0,0.92);
+      --border: rgba(255,107,53,0.35);
+    }
+    html, body { height: 100%; overflow: hidden; background: var(--bg); font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; }
+    #app { height: 100vh; position: relative; overflow: hidden; }
+
+    /* ── SCREENS ── */
+    .screen { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; padding: 20px; gap: 14px; }
+    .screen.active { display: flex; }
+
+    /* ── HOST SETTINGS ── */
+    .panel {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 20px;
+      width: 100%; max-width: 540px;
+    }
+    .panel-title { font-size: 22px; font-weight: 900; color: var(--accent2); text-align: center; margin-bottom: 4px; }
+    .panel-sub { font-size: 13px; color: #888; text-align: center; margin-bottom: 16px; }
+    .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .srow:last-child { border-bottom: none; }
+    .srow label { font-size: 13px; color: #ccc; }
+    .sinput { background: rgba(255,255,255,0.07); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; color: #fff; font-size: 13px; width: 80px; }
+    .scheck { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); }
+
+    /* ── HOST DASHBOARD ── */
+    #host-dash { display: none; position: absolute; inset: 0; flex-direction: column; background: var(--bg); }
+    #host-dash.active { display: flex; }
+    .hd-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: rgba(0,0,0,0.5); flex-shrink: 0; gap: 8px; }
+    .hd-title { font-size: 15px; font-weight: 800; color: var(--accent2); }
+    .hbtn { border: none; border-radius: 8px; padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .hbtn.danger { background: var(--red); color: #fff; }
+    .hbtn.sec { background: #374151; color: #fff; }
+
+    /* live activity feed */
+    #hd-feed { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .feed-item { background: rgba(255,255,255,0.05); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: flex; align-items: flex-start; gap: 10px; }
+    .feed-item.correct { border-left: 3px solid var(--green); }
+    .feed-item.wrong { border-left: 3px solid var(--red); }
+    .feed-item.action { border-left: 3px solid var(--blue); }
+    .feed-item.order { border-left: 3px solid var(--accent2); }
+    .feed-icon { font-size: 18px; flex-shrink: 0; }
+    .feed-body { flex: 1; }
+    .feed-player { font-weight: 700; color: var(--accent2); }
+    .feed-detail { color: #aaa; font-size: 12px; margin-top: 2px; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:none} }
+
+    /* host stats bar */
+    #hd-stats { display: flex; gap: 10px; padding: 8px 14px; background: rgba(0,0,0,0.35); flex-shrink: 0; flex-wrap: wrap; }
+    .stat-chip { background: rgba(255,255,255,0.07); border-radius: 8px; padding: 6px 12px; font-size: 12px; display: flex; flex-direction: column; align-items: center; min-width: 70px; }
+    .stat-val { font-size: 18px; font-weight: 900; color: var(--accent2); }
+    .stat-lbl { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: .5px; }
+
+    /* orders row */
+    #hd-orders { padding: 8px 14px; flex-shrink: 0; }
+    .hd-section-lbl { font-size: 10px; color: #666; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+    #hd-orders-list { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hd-ord { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; min-width: 130px; max-width: 170px; }
+    .hd-ord-name { font-size: 12px; font-weight: 700; color: var(--accent2); margin-bottom: 3px; }
+    .hd-ord-step { font-size: 11px; color: #aaa; }
+    .hd-ord-bar { height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+    .hd-ord-fill { height: 100%; border-radius: 2px; }
+
+    /* players list */
+    #hd-players { padding: 6px 14px 10px; flex-shrink: 0; }
+    #hd-players-list { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pc { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.06); border-radius: 20px; padding: 4px 10px; font-size: 12px; }
+    .pc-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .pc-score { color: var(--accent); font-weight: 700; margin-left: 4px; }
+
+    /* ── HOST FINISHED ── */
+    #host-finished { background: var(--bg); }
+    .lb-row { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.05); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; font-size: 14px; }
+    .lb-rank { color: var(--accent2); font-weight: 800; min-width: 28px; }
+    .lb-score { color: var(--accent); font-weight: 700; margin-left: auto; }
+
+    /* ── PLAYER WAITING ── */
+    #player-wait { background: var(--bg); }
+
+    /* ── PLAYER KITCHEN ── */
+    #kitchen-screen { display: none; position: absolute; inset: 0; flex-direction: column; }
+    #kitchen-screen.active { display: flex; }
+    #three-canvas { display: block; width: 100%; flex: 1; cursor: pointer; touch-action: none; }
+
+    /* HUD top */
+    #hud-top { position: absolute; top: 0; left: 0; right: 0; z-index: 20; padding: 8px 10px; background: linear-gradient(to bottom, rgba(8,4,0,.96), transparent); display: flex; flex-direction: column; gap: 5px; }
+    #hud-row1 { display: flex; align-items: center; justify-content: space-between; }
+    #hud-score { font-size: 17px; font-weight: 800; color: var(--accent2); }
+    #hud-q-remaining { font-size: 12px; color: #aaa; background: rgba(0,0,0,.5); padding: 3px 9px; border-radius: 20px; }
+    #hud-orders { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -ms-overflow-style: none; }
+    #hud-orders::-webkit-scrollbar { display: none; }
+    .ord-card { background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 5px 9px; min-width: 96px; flex-shrink: 0; }
+    .ord-card.pickable { cursor: pointer; border-color: rgba(255,255,255,.22); }
+    .ord-card.mine { border-color: var(--green); box-shadow: 0 0 10px rgba(6,214,160,.25); }
+    .ord-card.taken { opacity: .66; }
+    .ord-name { font-size: 11px; font-weight: 700; color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ord-owner { font-size: 10px; color: #9aa; margin-top: 2px; }
+    .ord-pbar { height: 4px; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; margin-top: 3px; }
+    .ord-pfill { height: 100%; border-radius: 2px; }
+    .ord-dots { display: flex; gap: 3px; margin-top: 3px; }
+    .step-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.18); }
+    .step-dot.done { background: var(--green); }
+    .step-dot.cur { background: var(--accent); box-shadow: 0 0 4px var(--accent); }
+
+    /* bottom bar */
+    #hud-bot { position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; background: linear-gradient(to top, rgba(8,4,0,.96), transparent); padding: 8px 12px; display: flex; align-items: center; gap: 8px; }
+    #task-hint { flex: 1.2; font-size: 12px; color: #9ce7c8; font-weight: 700; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+    #action-hint { flex: 1; font-size: 12px; color: #bbb; text-align: right; }
+
+    /* station labels */
+    #station-labels { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 15; }
+    .slabel { position: absolute; transform: translate(-50%,-50%); background: rgba(8,4,0,.85); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; color: var(--accent2); white-space: nowrap; }
+    .slabel.busy { border-color: var(--accent); color: var(--accent); }
+    .slabel.next { border-color: var(--green); color: #b8ffd8; box-shadow: 0 0 10px rgba(6,214,160,.35); animation: pulseHint 1.1s ease-in-out infinite; }
+    @keyframes pulseHint { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.06)} }
+
+    /* stun */
+    #stun-overlay { position: absolute; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(239,35,60,.3); pointer-events: none; }
+    #stun-overlay.on { display: flex; }
+    #stun-text { font-size: 36px; font-weight: 900; animation: shake .25s infinite; }
+    #stun-cd { font-size: 22px; color: #fca; font-weight: 800; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 33%{transform:translateX(-5px)} 66%{transform:translateX(5px)} }
+
+    /* floating msg */
+    #float-msg { position: absolute; top: 42%; left: 50%; transform: translate(-50%,-50%); z-index: 70; pointer-events: none; display: none; font-size: 26px; font-weight: 900; text-shadow: 0 2px 12px rgba(0,0,0,.9); text-align: center; }
+
+    /* ── QUIZ MODAL ── */
+    #quiz-modal { position: absolute; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(8,4,0,.88); }
+    #quiz-modal.on { display: flex; }
+    #quiz-inner { background: linear-gradient(145deg,#1c0a00,#281200); border: 2px solid var(--border); border-radius: 18px; padding: 18px; width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 13px; box-shadow: 0 20px 60px rgba(0,0,0,.85); max-height: 90vh; overflow-y: auto; }
+    #quiz-station-tag { font-size: 11px; color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 2px; }
+    #quiz-timer-wrap { height: 5px; background: rgba(255,255,255,.1); border-radius: 3px; overflow: hidden; }
+    #quiz-timer-bar { height: 100%; border-radius: 3px; background: var(--accent); transition: width 1s linear; }
+    #quiz-q { font-size: 15px; font-weight: 600; line-height: 1.5; color: #fff; }
+    #quiz-q .prompt-html p { color: #fff; }
+    .qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .qbtn { border: 2px solid transparent; border-radius: 10px; padding: 12px 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: #fff; text-align: left; line-height: 1.35; transition: transform .1s, border-color .1s; }
+    .qbtn:hover:not(:disabled) { transform: scale(1.03); border-color: rgba(255,255,255,.6); }
+    .qbtn:disabled { cursor: not-allowed; }
+    .qbtn:nth-child(1) { background: #991b1b; }
+    .qbtn:nth-child(2) { background: #1e3a8a; }
+    .qbtn:nth-child(3) { background: #14532d; }
+    .qbtn:nth-child(4) { background: #78350f; }
+    .qbtn.flash-correct { background: var(--green) !important; color: #0b1324; border-color: #fff; }
+    .qbtn.flash-wrong { opacity: .4; }
+    .qsub { background: var(--accent); border: none; border-radius: 10px; padding: 11px 24px; font-size: 14px; font-weight: 700; color: #fff; cursor: pointer; }
+    .qinput { width: 100%; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 10px 13px; color: #fff; font-size: 14px; }
+    .qinput::placeholder { color: rgba(255,255,255,.35); }
+    .qsel { width: 100%; background: #1a0900; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 9px; color: #fff; font-size: 13px; }
+    .qpair-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 5px; }
+    .qpair-left { background: rgba(255,255,255,.07); border-radius: 7px; padding: 8px 10px; font-size: 12px; font-weight: 600; display: flex; align-items: center; }
+    #quiz-feedback { text-align: center; font-size: 20px; font-weight: 900; display: none; }
+    .fb-correct { color: var(--green); }
+    .fb-wrong { color: var(--red); }
+
+    /* ── MISC ── */
+    .prompt-html :first-child { margin-top: 0; }
+    .prompt-html :last-child { margin-bottom: 0; }
+    .prompt-html img { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: .3rem auto; }
+    .prompt-html .katex-display { margin: 8px 0; overflow-x: auto; }
+    .gbtn { border: none; border-radius: 10px; padding: 10px 22px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .gbtn.pri { background: var(--accent); color: #fff; }
+    .gbtn.sec { background: #374151; color: #fff; }
+
+    @media (max-width: 680px) {
+      #hud-top { padding: 6px 8px; gap: 4px; }
+      #hud-score { font-size: 15px; }
+      #hud-q-remaining { font-size: 11px; padding: 2px 7px; }
+      #hud-bot { padding: 7px 8px; gap: 6px; }
+      #task-hint, #action-hint { font-size: 11px; }
+      .ord-card { min-width: 88px; padding: 5px 7px; }
+      .ord-name { font-size: 10px; }
+      .step-dot { width: 6px; height: 6px; }
+      #quiz-inner { padding: 14px; border-radius: 14px; }
+      .qgrid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══════════════════════════════════════════
+       HOST SETTINGS
+  ══════════════════════════════════════════ -->
+  <section id="host-settings" class="screen active">
+    <div class="panel">
+      <div style="text-align:center;font-size:52px;margin-bottom:6px">🍳</div>
+      <div class="panel-title">Kitchen Quiz Co-op</div>
+      <div class="panel-sub">Configure the kitchen before the rush starts!</div>
+
+      <div class="srow">
+        <label for="s-timer">⏱ Seconds per question</label>
+        <input id="s-timer" class="sinput" type="number" min="5" max="120" value="20" />
+      </div>
+      <div class="srow">
+        <label for="s-order-time">🧾 Seconds per order</label>
+        <input id="s-order-time" class="sinput" type="number" min="30" max="300" value="90" />
+      </div>
+      <div class="srow">
+        <label for="s-q-count">📋 Max questions per player</label>
+        <input id="s-q-count" class="sinput" type="number" min="1" step="1" value="20" />
+      </div>
+      <div class="srow">
+        <label for="s-shuffle">🔀 Shuffle questions</label>
+        <input id="s-shuffle" class="scheck" type="checkbox" checked />
+      </div>
+
+      <p style="font-size:12px;color:#666;text-align:center;margin-top:14px;">Use the Memizy host controls to start the game.</p>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       HOST DASHBOARD (live view while game runs)
+  ══════════════════════════════════════════ -->
+  <section id="host-dash">
+    <!-- top bar -->
+    <div class="hd-bar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:20px">🍳</span>
+        <span class="hd-title">Kitchen Co-op</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button id="hd-end-btn" class="hbtn danger">✕ End Game</button>
+      </div>
+    </div>
+
+    <!-- stat chips -->
+    <div id="hd-stats">
+      <div class="stat-chip"><span class="stat-val" id="hd-team-score">0</span><span class="stat-lbl">Team Score</span></div>
+      <div class="stat-chip"><span class="stat-val" id="hd-correct">0</span><span class="stat-lbl">Correct</span></div>
+      <div class="stat-chip"><span class="stat-val" id="hd-wrong">0</span><span class="stat-lbl">Wrong</span></div>
+      <div class="stat-chip"><span class="stat-val" id="hd-orders-done">0</span><span class="stat-lbl">Orders Done</span></div>
+      <div class="stat-chip"><span class="stat-val" id="hd-q-left">—</span><span class="stat-lbl">Q's Left</span></div>
+    </div>
+
+    <!-- orders -->
+    <div id="hd-orders">
+      <div class="hd-section-lbl">📋 Active Orders</div>
+      <div id="hd-orders-list"></div>
+    </div>
+
+    <!-- players -->
+    <div id="hd-players">
+      <div class="hd-section-lbl">👨‍🍳 Players</div>
+      <div id="hd-players-list"></div>
+    </div>
+
+    <!-- live activity feed -->
+    <div class="hd-section-lbl" style="padding:0 14px;">📡 Live Activity</div>
+    <div id="hd-feed"></div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       HOST FINISHED
+  ══════════════════════════════════════════ -->
+  <section id="host-finished" class="screen">
+    <div class="panel" style="max-width:460px;">
+      <div style="text-align:center;font-size:52px;margin-bottom:8px">🎉</div>
+      <div class="panel-title">Kitchen Closed!</div>
+      <div class="panel-sub" style="margin-bottom:14px;">Final team performance</div>
+      <div id="hf-board"></div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:16px;">
+        <button id="hf-close-btn" class="gbtn sec">Close Room</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       PLAYER WAITING
+  ══════════════════════════════════════════ -->
+  <section id="player-wait" class="screen">
+    <div style="font-size:64px;text-align:center">🧑‍🍳</div>
+    <div style="font-size:20px;font-weight:800;color:var(--accent2);text-align:center;">Waiting for Kitchen to Open…</div>
+    <div style="font-size:13px;color:#888;text-align:center;">The head chef (host) will start the game soon.</div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       PLAYER KITCHEN
+  ══════════════════════════════════════════ -->
+  <section id="kitchen-screen">
+    <!-- HUD top -->
+    <div id="hud-top">
+      <div id="hud-row1">
+        <span id="hud-score">🏆 Score: 0</span>
+        <span id="hud-q-remaining"></span>
+      </div>
+      <div id="hud-orders"></div>
+    </div>
+
+    <!-- Three.js canvas -->
+    <canvas id="three-canvas"></canvas>
+
+    <!-- station labels overlay -->
+    <div id="station-labels"></div>
+
+    <!-- bottom bar -->
+    <div id="hud-bot">
+      <span id="task-hint">🎯 Next: Fridge (pick ingredients)</span>
+      <span id="action-hint">👆 Tap a station to interact</span>
+    </div>
+
+    <!-- stun overlay -->
+    <div id="stun-overlay">
+      <div id="stun-text">😵 STUNNED!</div>
+      <div id="stun-cd">3</div>
+    </div>
+
+    <!-- floating msg -->
+    <div id="float-msg"></div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       QUIZ MODAL  (overlaid on kitchen)
+  ══════════════════════════════════════════ -->
+  <div id="quiz-modal">
+    <div id="quiz-inner">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span id="quiz-station-tag">🔪 PREP STATION</span>
+        <span id="quiz-timer-label" style="font-size:12px;color:#888;">20s</span>
+      </div>
+      <div id="quiz-timer-wrap"><div id="quiz-timer-bar" style="width:100%"></div></div>
+      <div id="quiz-q" class="prompt-html"></div>
+      <div id="quiz-choices"></div>
+      <div id="quiz-feedback"></div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════
+       PLAYER FINISHED
+  ══════════════════════════════════════════ -->
+  <section id="player-finished" class="screen">
+    <div class="panel" style="max-width:420px;">
+      <div style="text-align:center;font-size:52px;margin-bottom:8px">🍽️</div>
+      <div class="panel-title">Shift Over!</div>
+      <div id="pf-my-score" style="text-align:center;font-size:14px;color:var(--accent);margin:6px 0 14px;font-weight:700;"></div>
+      <div id="pf-board"></div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════
+       ERROR
+  ══════════════════════════════════════════ -->
+  <section id="error-screen" class="screen">
+    <div class="panel" style="max-width:380px;">
+      <div style="color:var(--red);font-size:22px;font-weight:900;text-align:center;">⚠️ Error</div>
+      <div id="error-text" style="color:#aaa;font-size:14px;text-align:center;margin-top:10px;">Unexpected error.</div>
+    </div>
+  </section>
+
+</div><!-- #app -->
+
+<script type="module">
+import { MemizyMultiplayerSDK } from '@memizy/multiplayer-sdk';
+import DOMPurify from 'dompurify';
+import { marked } from 'marked';
+import markedKatex from 'marked-katex-extension';
+import * as THREE from 'three';
+
+marked.use(markedKatex({ throwOnError: false }));
+
+// ─────────────────────────────────────────────────────────
+//  SDK
+// ─────────────────────────────────────────────────────────
+const sdk = new MemizyMultiplayerSDK({ id: 'kitchen-quiz-coop', version: '1.0.0' });
+const hostData = { init: null, orderTick: null };
+const playerData = { myId: '', myName: 'Chef', colorHex: 0xff6b35 };
+
+const ALL_SCREENS = [
+  'host-settings','host-dash','host-finished',
+  'player-wait','kitchen-screen','player-finished','error-screen'
+];
+function el(id) { return document.getElementById(id); }
+function showScreen(id) {
+  ALL_SCREENS.forEach(sid => el(sid)?.classList.remove('active'));
+  el(id)?.classList.add('active');
+}
+
+// ─────────────────────────────────────────────────────────
+//  RICH TEXT
+// ─────────────────────────────────────────────────────────
+function parseMd(md) {
+  const TOKEN_RE = /\[\[__OQSE_TOKEN_[a-z0-9]+__\]\]/gi;
+  const vault = [];
+  const safe = md.replace(TOKEN_RE, f => { vault.push(f); return `\n<!--T${vault.length-1}-->\n`; });
+  let html = marked.parse(safe);
+  vault.forEach((v,i) => { html = html.split(`<!--T${i}-->`).join(v); });
+  return html;
+}
+const RTO = {
+  markdownParser: parseMd,
+  sanitizer: html => DOMPurify.sanitize(html),
+  requirements: { features: ['markdown','math','html'] },
+};
+function richHtml(raw) { return sdk.text.renderHtml(String(raw ?? ''), RTO); }
+function plainText(raw) { const d = document.createElement('div'); d.innerHTML = richHtml(raw); return d.textContent || ''; }
+function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function rnd(arr) { const a=[...arr]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+// ─────────────────────────────────────────────────────────
+//  ITEM HELPERS
+// ─────────────────────────────────────────────────────────
+function itype(item) {
+  if (!item) return 'mcq-single';
+  if (['true-false','mcq-single','mcq-multi','short-answer','match-pairs','sort-items'].includes(item.type)) return item.type;
+  return 'mcq-single';
+}
+function choices(item) {
+  const t = itype(item);
+  if (t==='true-false') return ['True','False'];
+  if ((t==='mcq-single'||t==='mcq-multi') && Array.isArray(item?.options)) return item.options.map(o=>String(o??''));
+  if (t==='sort-items' && Array.isArray(item?.items)) return item.items.map(e=>String(e??''));
+  return [];
+}
+function correctIdx(item) {
+  if (itype(item)==='true-false') return item.answer===true?0:1;
+  return typeof item?.correctIndex==='number' ? item.correctIndex : 0;
+}
+function correctIdxs(item) { return Array.isArray(item?.correctIndices) ? item.correctIndices.map(Number).filter(Number.isInteger) : []; }
+function sortExpected(item) { return Array.isArray(item?.items) ? item.items.map(e=>String(e??'')) : []; }
+function matchPairs(item) {
+  if (!Array.isArray(item?.prompts)||!Array.isArray(item?.matches)) return [];
+  const n=Math.min(item.prompts.length,item.matches.length);
+  return Array.from({length:n},(_,i)=>({prompt:String(item.prompts[i]??''),match:String(item.matches[i]??'')}));
+}
+function eqArr(a,b){return a.length===b.length&&a.every((v,i)=>v===b[i]);}
+function checkAnswer(item, data) {
+  const t = itype(item);
+  if (t==='mcq-single'||t==='true-false') return Number(data?.optionIndex)===correctIdx(item);
+  if (t==='mcq-multi') {
+    const exp=correctIdxs(item).slice().sort((a,b)=>a-b);
+    const sub=Array.isArray(data?.selectedIndices)?data.selectedIndices.map(Number).filter(Number.isInteger).sort((a,b)=>a-b):[];
+    return eqArr(exp,sub);
+  }
+  if (t==='short-answer') {
+    const cs=item?.caseSensitive===true;
+    const sub=cs?String(data?.text??'').trim():String(data?.text??'').trim().toLowerCase();
+    const ans=Array.isArray(item?.answers)?item.answers.map(a=>cs?String(a??'').trim():String(a??'').trim().toLowerCase()):[];
+    return sub.length>0&&ans.includes(sub);
+  }
+  if (t==='match-pairs') {
+    const exp=matchPairs(item);
+    const sub=Array.isArray(data?.pairs)?data.pairs.map(p=>({prompt:String(p?.prompt??''),match:String(p?.match??'')})):[];
+    return exp.length===sub.length&&exp.every((p,i)=>p.prompt===sub[i].prompt&&p.match===sub[i].match);
+  }
+  if (t==='sort-items') {
+    const exp=sortExpected(item);
+    const sub=Array.isArray(data?.orderedItems)?data.orderedItems.map(e=>String(e??'')):[];
+    return eqArr(exp,sub);
+  }
+  return false;
+}
+function isValidPayload(item, data) {
+  const t = itype(item);
+  const ch = choices(item);
+  if (t==='mcq-single'||t==='true-false') return Number.isInteger(Number(data?.optionIndex))&&Number(data.optionIndex)>=0&&Number(data.optionIndex)<ch.length;
+  if (t==='mcq-multi') return Array.isArray(data?.selectedIndices)&&data.selectedIndices.every(i=>Number.isInteger(Number(i))&&Number(i)>=0&&Number(i)<ch.length);
+  if (t==='short-answer') return typeof data?.text==='string';
+  if (t==='match-pairs') return Array.isArray(data?.pairs)&&data.pairs.length===matchPairs(item).length&&data.pairs.every(p=>typeof p?.prompt==='string'&&typeof p?.match==='string');
+  if (t==='sort-items') return Array.isArray(data?.orderedItems)&&data.orderedItems.length===sortExpected(item).length&&data.orderedItems.every(e=>typeof e==='string');
+  return false;
+}
+
+// ─────────────────────────────────────────────────────────
+//  SETTINGS
+// ─────────────────────────────────────────────────────────
+async function pushSettings() {
+  const timerSec    = Math.max(5,  Number(el('s-timer').value   || 20));
+  const orderTime   = Math.max(30, Number(el('s-order-time').value || 90));
+  const maxQ        = Math.max(1,  Number(hostData.init?.items?.length ?? 1));
+  const qPerPlayer  = Math.max(1,  Math.min(maxQ, Math.floor(Number(el('s-q-count').value || 20))));
+  const doShuffle   = Boolean(el('s-shuffle').checked);
+  el('s-q-count').value = String(qPerPlayer);
+  await sdk.settings.set({ timerSec, orderTime, qPerPlayer, doShuffle });
+  await sdk.settings.setValid(true);
+}
+
+// ─────────────────────────────────────────────────────────
+//  ORDER TEMPLATES
+// ─────────────────────────────────────────────────────────
+const ORDER_TMPL = [
+  { name:'🥗 Garden Salad',      steps:['Fridge','Prep','Service'] },
+  { name:'🍝 Pasta Bolognese',   steps:['Fridge','Prep','Stove','Service'] },
+  { name:'🥩 Grilled Steak',     steps:['Fridge','Stove','Service'] },
+  { name:'🍜 Ramen Bowl',        steps:['Fridge','Prep','Stove','Service'] },
+  { name:'🥪 Club Sandwich',     steps:['Fridge','Prep','Service'] },
+  { name:'🍛 Curry',             steps:['Fridge','Prep','Stove','Service'] },
+  { name:'🧆 Falafel Plate',     steps:['Fridge','Stove','Service'] },
+  { name:'🫕 Stew',              steps:['Fridge','Prep','Stove','Service'] },
+  { name:'🍕 Margherita Pizza',  steps:['Fridge','Prep','Stove','Service'] },
+  { name:'🥘 Paella',            steps:['Fridge','Prep','Stove','Service'] },
+];
+let orderId = 1;
+function stationStepName(stationId) {
+  const map = { fridge: 'Fridge', prep: 'Prep', stove: 'Stove', service: 'Service' };
+  return map[stationId] || '';
+}
+function getPlayerActiveOrder(state, playerId) {
+  const oid = state?.playerActiveOrder?.[playerId];
+  if (!oid) return null;
+  return (state.orders || []).find(o => o.id === oid && !o.done && !o.expired) || null;
+}
+function getNextOrderForStation(orders, stationId) {
+  const expected = stationStepName(stationId);
+  if (!expected) return null;
+  return (orders || []).find(o => !o.done && !o.expired && o.steps[o.currentStep] === expected) || null;
+}
+function makeOrder(timeSec) {
+  const tmpl = ORDER_TMPL[Math.floor(Math.random()*ORDER_TMPL.length)];
+  return { id:`o${orderId++}`, name:tmpl.name, steps:tmpl.steps, currentStep:0, timeLeft:timeSec, totalTime:timeSec, done:false, expired:false };
+}
+
+// ─────────────────────────────────────────────────────────
+//  HOST ORDER TICK  (runs every second on host side)
+// ─────────────────────────────────────────────────────────
+function startOrderTick() {
+  if (hostData.orderTick) return;
+  hostData.orderTick = setInterval(async () => {
+    const state = sdk.host.getState();
+    if (!state || state.phase === 'finished') { clearInterval(hostData.orderTick); hostData.orderTick=null; return; }
+    let changed = false;
+    for (const ord of state.orders) {
+      if (ord.done || ord.expired) continue;
+      ord.timeLeft--;
+      changed = true;
+      if (ord.timeLeft <= 0) {
+        ord.expired = true;
+        if (ord.claimedBy && state.playerActiveOrder) delete state.playerActiveOrder[ord.claimedBy];
+        state.teamScore = Math.max(0, (state.teamScore??0) - 80);
+        pushFeed(state, { type:'order_expired', ordName: ord.name });
+        // spawn replacement
+        const newOrd = makeOrder(state.orderTime);
+        state.orders.push(newOrd);
+      }
+    }
+    // remove old expired after grace
+    state.orders = state.orders.filter(o => !o.expired || o.timeLeft > -5);
+    if (changed) { await sdk.host.setState(state); renderHostDash(state); }
+  }, 1000);
+}
+function stopOrderTick() { clearInterval(hostData.orderTick); hostData.orderTick=null; }
+
+// append to feed log in state
+function pushFeed(state, entry) {
+  if (!state.feed) state.feed = [];
+  state.feed.unshift({ ...entry, ts: Date.now() });
+  if (state.feed.length > 40) state.feed.length = 40;
+}
+
+// ─────────────────────────────────────────────────────────
+//  HOST DASHBOARD RENDER
+// ─────────────────────────────────────────────────────────
+const PLAYER_COLORS_HEX = ['#ff6b35','#06d6a0','#ffd166','#b388ff','#4fc3f7','#f06292','#a5d6a7','#ffcc80'];
+function playerColor(idx) { return PLAYER_COLORS_HEX[idx % PLAYER_COLORS_HEX.length]; }
+function playerColorNum(idx) { return parseInt(PLAYER_COLORS_HEX[idx%PLAYER_COLORS_HEX.length].slice(1),16); }
+
+function renderHostDash(state) {
+  if (!state) return;
+  el('hd-team-score').textContent = state.teamScore ?? 0;
+  el('hd-correct').textContent = state.totalCorrect ?? 0;
+  el('hd-wrong').textContent = state.totalWrong ?? 0;
+  el('hd-orders-done').textContent = state.ordersDone ?? 0;
+  const qLeft = Math.max(0, (state.itemPool?.length ?? 0));
+  el('hd-q-left').textContent = qLeft;
+
+  // orders
+  const orders = (state.orders ?? []).filter(o => !o.expired || o.timeLeft > -3);
+  el('hd-orders-list').innerHTML = orders.map(o => {
+    const pct = Math.max(0, (o.timeLeft / o.totalTime) * 100);
+    const fc = pct>50?'var(--green)':pct>25?'var(--accent2)':'var(--red)';
+    const curStepLabel = o.done ? '✅ Done' : o.expired ? '❌ Expired' : (o.steps[o.currentStep]||'');
+    const owner = o.claimedBy ? (sdk.room.getPlayer(o.claimedBy)?.name || 'Unknown') : null;
+    return `<div class="hd-ord">
+      <div class="hd-ord-name">${esc(o.name)}</div>
+      <div class="hd-ord-step">${esc(curStepLabel)} ${o.done||o.expired?'':'('+o.timeLeft+'s)'} ${owner ? ` • 👨‍🍳 ${esc(owner)}` : ' • ⏳ Free'}</div>
+      <div class="hd-ord-bar"><div class="hd-ord-fill" style="width:${pct}%;background:${fc};"></div></div>
+    </div>`;
+  }).join('') || '<span style="font-size:12px;color:#555;">No active orders</span>';
+
+  // players
+  const players = sdk.room.getPlayers();
+  el('hd-players-list').innerHTML = players.map((p,i) => {
+    const sc = state.scores?.[p.id] ?? 0;
+    const busy = state.busyPlayers?.[p.id] ? '⚙️' : '';
+    return `<div class="pc"><div class="pc-dot" style="background:${playerColor(i)}"></div>${esc(p.name)}${busy}<span class="pc-score">${sc}</span></div>`;
+  }).join('');
+
+  // feed
+  const feed = state.feed ?? [];
+  el('hd-feed').innerHTML = feed.slice(0,20).map(f => {
+    if (f.type==='correct') return `<div class="feed-item correct"><div class="feed-icon">✅</div><div class="feed-body"><span class="feed-player">${esc(f.pname)}</span> answered correctly at <strong>${esc(f.station)}</strong><div class="feed-detail">+100 pts • ${esc(f.q)}</div></div></div>`;
+    if (f.type==='wrong') return `<div class="feed-item wrong"><div class="feed-icon">❌</div><div class="feed-body"><span class="feed-player">${esc(f.pname)}</span> got it wrong at <strong>${esc(f.station)}</strong><div class="feed-detail">Stunned 3s • ${esc(f.q)}</div></div></div>`;
+    if (f.type==='station') return `<div class="feed-item action"><div class="feed-icon">${esc(f.icon)}</div><div class="feed-body"><span class="feed-player">${esc(f.pname)}</span> used <strong>${esc(f.station)}</strong></div></div>`;
+    if (f.type==='order_done') return `<div class="feed-item order"><div class="feed-icon">🛎</div><div class="feed-body">Order <strong>${esc(f.ordName)}</strong> completed! <span style="color:var(--green)">+200 pts</span></div></div>`;
+    if (f.type==='order_expired') return `<div class="feed-item wrong"><div class="feed-icon">⏰</div><div class="feed-body">Order <strong>${esc(f.ordName)}</strong> expired! <span style="color:var(--red)">-80 pts</span></div></div>`;
+    return '';
+  }).join('') || '<div style="font-size:13px;color:#444;padding:8px;">Waiting for action…</div>';
+}
+
+function renderLB(containerId, state) {
+  const root = el(containerId);
+  if (!root) return;
+  const medals = ['🥇','🥈','🥉'];
+  const rows = sdk.room.getPlayers()
+    .map(p => ({ id:p.id, name:p.name, score: state.scores?.[p.id]??0 }))
+    .sort((a,b)=>b.score-a.score);
+  root.innerHTML = rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
+}
+
+// ─────────────────────────────────────────────────────────
+//  THREE.JS KITCHEN
+// ─────────────────────────────────────────────────────────
+let scene3, cam3, ren3, kitchenReady=false;
+const meshByStation = {};
+const playerMeshes  = {};
+const playerTargets = {};
+const playerCurPos  = {};
+
+const STATIONS = [
+  { id:'fridge',  label:'🧊 Fridge',   col:0x3b82f6, pos:[-4,0.5,-3] },
+  { id:'prep',    label:'🔪 Prep',     col:0xf59e0b, pos:[ 0,0.5,-3] },
+  { id:'stove',   label:'🔥 Stove',    col:0xef4444, pos:[ 4,0.5,-3] },
+  { id:'service', label:'🛎 Service',  col:0x22c55e, pos:[ 0,0.5, 3] },
+];
+
+function initKitchen() {
+  if (kitchenReady) return;
+  kitchenReady = true;
+  const canvas = el('three-canvas');
+  ren3 = new THREE.WebGLRenderer({ canvas, antialias:true });
+  ren3.setPixelRatio(Math.min(devicePixelRatio,2));
+  ren3.setClearColor(0x100600,1);
+  ren3.shadowMap.enabled = true;
+
+  scene3 = new THREE.Scene();
+  scene3.fog = new THREE.Fog(0x120a03, 16, 34);
+
+  // frontal "chessboard" camera (player-facing)
+  cam3 = new THREE.PerspectiveCamera(44, canvas.clientWidth / canvas.clientHeight, 0.1, 120);
+  cam3.position.set(0, 13.4, 17.8);
+  cam3.lookAt(0, 0.4, -1.2);
+
+  // lights
+  scene3.add(new THREE.HemisphereLight(0xfff0dd, 0x140900, 0.85));
+  scene3.add(new THREE.AmbientLight(0xffe0bd,.32));
+  const dl = new THREE.DirectionalLight(0xffe8cc,1.05);
+  dl.position.set(8,12,6); dl.castShadow=true; scene3.add(dl);
+  const rim = new THREE.DirectionalLight(0xff6b35, 0.45);
+  rim.position.set(-8, 7, -10);
+  scene3.add(rim);
+  const pl = new THREE.PointLight(0xff6b35,.7,14); pl.position.set(0,4,0); scene3.add(pl);
+
+  // floor
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(18,14), new THREE.MeshStandardMaterial({color:0x2a1302, roughness:0.92, metalness:0.05}));
+  floor.rotation.x = -Math.PI/2; floor.receiveShadow=true; scene3.add(floor);
+  for (let x=-8;x<=8;x+=2) for(let z=-6;z<=6;z+=2) {
+    const even=(Math.floor(x/2)+Math.floor(z/2))%2===0;
+    const t=new THREE.Mesh(new THREE.BoxGeometry(1.85,.05,1.85),new THREE.MeshStandardMaterial({color:even?0xd2ab6a:0x8a5a2a, roughness:0.82, metalness:0.04}));
+    t.position.set(x,.025,z); scene3.add(t);
+  }
+
+  // overcooked-like counter line so kitchen feels like a workspace
+  const counterMat = new THREE.MeshStandardMaterial({ color:0x5c2f13, roughness:0.78, metalness:0.06 });
+  const topMat = new THREE.MeshStandardMaterial({ color:0x84512a, roughness:0.42, metalness:0.1 });
+  [-5.5, -2.2, 1.1, 4.4].forEach((x) => {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.15, 1.8), counterMat);
+    base.position.set(x, 0.58, -3);
+    scene3.add(base);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.9), topMat);
+    top.position.set(x, 1.22, -3);
+    scene3.add(top);
+  });
+
+  // ingredient props: many items visible at all times
+  const foodColors = [0xe53935, 0xf59e0b, 0x22c55e, 0xfacc15, 0x7dd3fc, 0xf97316];
+  const foodGeo = [
+    new THREE.SphereGeometry(0.14, 10, 10),
+    new THREE.BoxGeometry(0.2, 0.15, 0.2),
+    new THREE.CylinderGeometry(0.08, 0.08, 0.18, 10),
+  ];
+  const cratePositions = [
+    [-4.9, 1.35, -3.35], [-4.35, 1.35, -2.9], [-3.9, 1.35, -3.25],
+    [-1.8, 1.35, -3.3],  [-1.25, 1.35, -2.9], [-0.8, 1.35, -3.25],
+    [1.5, 1.35, -3.35],  [2.0, 1.35, -2.9],   [2.45, 1.35, -3.25],
+    [4.7, 1.35, -3.35],  [5.2, 1.35, -2.9],   [5.65, 1.35, -3.25],
+  ];
+  cratePositions.forEach((p, i) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: foodColors[i % foodColors.length],
+      roughness: 0.35,
+      metalness: 0.04,
+      emissive: foodColors[i % foodColors.length],
+      emissiveIntensity: 0.06,
+    });
+    const mesh = new THREE.Mesh(foodGeo[i % foodGeo.length], mat);
+    mesh.position.set(p[0], p[1], p[2]);
+    scene3.add(mesh);
+  });
+
+  // stations
+  STATIONS.forEach(def => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8,1,1.8),
+      new THREE.MeshStandardMaterial({ color:def.col, roughness:0.45, metalness:0.08, emissive:def.col, emissiveIntensity:0.08 })
+    );
+    m.position.set(...def.pos); m.castShadow=true; m.userData.sid=def.id; scene3.add(m);
+    meshByStation[def.id]=m;
+    const top=new THREE.Mesh(new THREE.BoxGeometry(1.55,.12,1.55),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.12}));
+    top.position.set(def.pos[0],def.pos[1]+.56,def.pos[2]); scene3.add(top);
+  });
+
+  // walls
+  const wmat=new THREE.MeshStandardMaterial({color:0x3a1c00, roughness:0.95, metalness:0.02});
+  [[16,4,.3,0,2,-5.8],[.3,4,14,-7.4,2,0],[.3,4,14,7.4,2,0]].forEach(([w,h,d,x,y,z])=>{
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),wmat);
+    wall.position.set(x,y,z); scene3.add(wall);
+  });
+
+  function onResize() {
+    const W=canvas.clientWidth, H=canvas.clientHeight;
+    ren3.setSize(W,H,false);
+    cam3.aspect=W/H; cam3.updateProjectionMatrix();
+  }
+  window.addEventListener('resize',onResize);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(onResize);
+    ro.observe(canvas);
+  }
+  onResize();
+
+  (function loop(){
+    requestAnimationFrame(loop);
+    const t=Date.now()*.001;
+    STATIONS.forEach(d=>{ if(meshByStation[d.id]) meshByStation[d.id].rotation.y=Math.sin(t*.4+d.pos[0])*.04; });
+    lerpAllPlayers();
+    ren3.render(scene3,cam3);
+    updateStationOverlay();
+  })();
+
+  // input
+  canvas.addEventListener('click', onKitchenClick);
+  canvas.addEventListener('touchend', e=>{ e.preventDefault(); const t=e.changedTouches[0]; onKitchenClick({clientX:t.clientX,clientY:t.clientY}); },{passive:false});
+}
+
+function getOrMakePlayerMesh(pid, colorNum) {
+  if (playerMeshes[pid]) return playerMeshes[pid];
+  const g=new THREE.Group();
+  const bmat=new THREE.MeshLambertMaterial({color:colorNum});
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.21,.21,.58,8),bmat);
+  body.position.y=.54; g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.23,8,8),bmat);
+  head.position.y=1.02; g.add(head);
+  const wmat2=new THREE.MeshLambertMaterial({color:0xffffff});
+  const brim=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.05,8),wmat2);
+  brim.position.y=1.27; g.add(brim);
+  const hat=new THREE.Mesh(new THREE.CylinderGeometry(.20,.26,.32,8),wmat2);
+  hat.position.y=1.45; g.add(hat);
+  scene3.add(g);
+  playerMeshes[pid]=g;
+  return g;
+}
+
+let lastLerp=Date.now();
+function lerpAllPlayers() {
+  const now=Date.now(); const dt=(now-lastLerp)/1000; lastLerp=now;
+  for (const pid in playerMeshes) {
+    const m=playerMeshes[pid]; const tgt=playerTargets[pid];
+    if (!tgt) continue;
+    const cur=playerCurPos[pid]||{x:m.position.x,z:m.position.z};
+    cur.x+=(tgt.x-cur.x)*Math.min(1,dt*5.5);
+    cur.z+=(tgt.z-cur.z)*Math.min(1,dt*5.5);
+    playerCurPos[pid]=cur;
+    m.position.x=cur.x; m.position.z=cur.z;
+    const moving=Math.abs(cur.x-tgt.x)>.05||Math.abs(cur.z-tgt.z)>.05;
+    m.position.y=moving?Math.sin(Date.now()*.01)*.05:0;
+  }
+}
+
+function updateStationOverlay() {
+  if (!cam3||!ren3) return;
+  const canvas=el('three-canvas');
+  const rect=canvas.getBoundingClientRect();
+  const state=sdk.room.role==='player'?sdk.player.state:null;
+  const busy=state?.busyPlayers??{};
+  const myOrder = state ? getPlayerActiveOrder(state, playerData.myId) : null;
+  const nextStep=myOrder ? myOrder.steps[myOrder.currentStep] : '';
+  let html='';
+  STATIONS.forEach(def=>{
+    const p=new THREE.Vector3(def.pos[0],def.pos[1]+.9,def.pos[2]).project(cam3);
+    const sx=(p.x*.5+.5)*rect.width+rect.left-window.scrollX;
+    const sy=(-p.y*.5+.5)*rect.height+rect.top-window.scrollY;
+    const isBusy=Object.values(busy).some(v=>v===def.id);
+    const isNext = nextStep && stationStepName(def.id)===nextStep;
+    html+=`<div class="slabel${isBusy?' busy':''}${isNext?' next':''}" style="left:${sx}px;top:${sy}px;">${def.label}</div>`;
+  });
+  el('station-labels').innerHTML=html;
+}
+
+function onKitchenClick(e) {
+  if (!ren3||!cam3||!scene3) return;
+  const canvas=el('three-canvas');
+  const rect=canvas.getBoundingClientRect();
+  const mx=((e.clientX-rect.left)/rect.width)*2-1;
+  const my=-((e.clientY-rect.top)/rect.height)*2+1;
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera({x:mx,y:my},cam3);
+  const smeshes=STATIONS.map(d=>meshByStation[d.id]).filter(Boolean);
+  const hits=ray.intersectObjects(smeshes);
+  if (hits.length>0) { onTapStation(hits[0].object.userData.sid); return; }
+  // floor move
+  const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const tgt=new THREE.Vector3();
+  ray.ray.intersectPlane(plane,tgt);
+  if (tgt) moveMe(tgt.x, tgt.z);
+}
+
+function moveMe(x,z) {
+  x=Math.max(-6,Math.min(6,x)); z=Math.max(-4.5,Math.min(4.5,z));
+  playerTargets[playerData.myId]={x,z};
+  sdk.player.sendAction('move',{x,z}).catch(()=>{});
+}
+
+// ─────────────────────────────────────────────────────────
+//  STUN
+// ─────────────────────────────────────────────────────────
+let isStunned=false, stunInt=null;
+function applyStun() {
+  if (isStunned) return;
+  isStunned=true;
+  el('stun-overlay').classList.add('on');
+  let s=3; el('stun-cd').textContent=s;
+  stunInt=setInterval(()=>{ s--; el('stun-cd').textContent=s; if(s<=0){clearInterval(stunInt);el('stun-overlay').classList.remove('on');isStunned=false;} },1000);
+}
+
+// ─────────────────────────────────────────────────────────
+//  FLOATING MESSAGE
+// ─────────────────────────────────────────────────────────
+let floatTimer=null;
+function floatMsg(text,color='#fff') {
+  const e=el('float-msg');
+  e.textContent=text; e.style.color=color; e.style.display='block';
+  if (floatTimer) clearTimeout(floatTimer);
+  floatTimer=setTimeout(()=>e.style.display='none',1600);
+}
+
+// ─────────────────────────────────────────────────────────
+//  STATION INTERACTION (player side)
+// ─────────────────────────────────────────────────────────
+const STATION_META = {
+  fridge:  { label:'🧊 Fridge',  icon:'🧊', needsQ:false },
+  prep:    { label:'🔪 Prep',    icon:'🔪', needsQ:true  },
+  stove:   { label:'🔥 Stove',   icon:'🔥', needsQ:true  },
+  service: { label:'🛎 Service', icon:'🛎', needsQ:false },
+};
+
+function onTapStation(sid) {
+  if (isStunned) { floatMsg('😵 You are stunned!','#ef233c'); return; }
+  const state = sdk.player.state;
+  if (!state || state.phase==='finished') return;
+  const activeOrder = getPlayerActiveOrder(state, playerData.myId);
+  if (!activeOrder) {
+    floatMsg('📋 Pick an order first!','#ffd166');
+    el('action-hint').textContent = '📋 Tap a free order card to claim it';
+    return;
+  }
+  const def = STATION_META[sid];
+  if (!def) return;
+  const expected = activeOrder.steps[activeOrder.currentStep];
+  if (stationStepName(sid) !== expected) {
+    floatMsg(`➡️ Go to ${expected} first`,'#ffd166');
+    el('action-hint').textContent = `➡️ Wrong station. Next is ${expected}`;
+    return;
+  }
+
+  // move toward station
+  const st3 = STATIONS.find(s=>s.id===sid);
+  if (st3) moveMe(st3.pos[0], st3.pos[2]+1.4);
+
+  if (def.needsQ) {
+    // request a personal question from host
+    el('action-hint').textContent = `⏳ Requesting question for ${def.label}…`;
+    sdk.player.sendAction('request_question',{ stationId: sid }).catch(e=>console.error(e));
+  } else {
+    // Non-quiz station: send station action directly
+    sdk.player.sendAction('station_action',{ stationId: sid }).catch(e=>console.error(e));
+    const msgs = {
+      fridge:  { text:'🧊 Grabbed ingredient!', col:'#3b82f6' },
+      service: { text:'🛎 Order delivered!',     col:'#22c55e' },
+    };
+    const m = msgs[sid]; if(m) floatMsg(m.text,m.col);
+    el('action-hint').textContent = `${def.icon} Used ${def.label}`;
+  }
+}
+
+function claimOrder(orderId) {
+  const state = sdk.player.state;
+  if (!state) return;
+  const myActive = state.playerActiveOrder?.[playerData.myId];
+  if (myActive) {
+    floatMsg('🧾 Finish your current order first','#ffd166');
+    return;
+  }
+  sdk.player.sendAction('claim_order', { orderId }).catch(()=>{});
+}
+window._pickOrder = claimOrder;
+
+// ─────────────────────────────────────────────────────────
+//  QUIZ MODAL (player)
+// ─────────────────────────────────────────────────────────
+let quizTimerInt=null, quizSec=0, quizTotalSec=20, quizAnswered=false, activeQuizStation=null;
+
+function openQuiz(item, timerSec, stationId) {
+  activeQuizStation = stationId;
+  quizAnswered = false;
+  quizSec = timerSec;
+  quizTotalSec = timerSec;
+
+  const meta = STATION_META[stationId]||{label:stationId};
+  el('quiz-station-tag').textContent = meta.label;
+  el('quiz-q').innerHTML = `<div class="prompt-html">${richHtml(item.question||'')}</div>`;
+  el('quiz-feedback').style.display = 'none';
+  el('quiz-feedback').className = '';
+  el('quiz-timer-label').textContent = `${timerSec}s`;
+  el('quiz-timer-bar').style.width = '100%';
+
+  renderQuizChoices(item);
+
+  el('quiz-modal').classList.add('on');
+
+  if (quizTimerInt) clearInterval(quizTimerInt);
+  quizTimerInt = setInterval(()=>{
+    quizSec--;
+    el('quiz-timer-label').textContent=`${quizSec}s`;
+    const pct=Math.max(0,(quizSec/quizTotalSec)*100);
+    el('quiz-timer-bar').style.width=pct+'%';
+    el('quiz-timer-bar').style.background=pct>50?'var(--accent)':pct>25?'var(--accent2)':'var(--red)';
+    if (quizSec<=0) { clearInterval(quizTimerInt); if(!quizAnswered) timeoutAnswer(); }
+  },1000);
+}
+
+function closeQuiz() {
+  clearInterval(quizTimerInt);
+  el('quiz-modal').classList.remove('on');
+  activeQuizStation=null;
+}
+
+function timeoutAnswer() {
+  quizAnswered=true;
+  sdk.player.sendAction('submit_answer',{ stationId:activeQuizStation, timedOut:true, data:{} }).catch(()=>{});
+  el('quiz-feedback').textContent='⏰ Time\'s up!';
+  el('quiz-feedback').className='fb-wrong';
+  el('quiz-feedback').style.display='block';
+  setTimeout(closeQuiz,1200);
+}
+
+function renderQuizChoices(item) {
+  const area = el('quiz-choices');
+  const t = itype(item);
+  if (t==='mcq-single'||t==='true-false') {
+    const ch=choices(item);
+    area.innerHTML=`<div class="qgrid">${ch.map((c,i)=>`<button class="qbtn" onclick="window._qPick(${i})">${richHtml(c)}</button>`).join('')}</div>`;
+  } else if (t==='mcq-multi') {
+    const ch=choices(item);
+    area.innerHTML=`<div style="display:flex;flex-direction:column;gap:7px;">
+      ${ch.map((c,i)=>`<label style="display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.06);border-radius:8px;padding:9px;cursor:pointer;">
+        <input type="checkbox" data-i="${i}" style="width:17px;height:17px;accent-color:var(--accent);">
+        <span style="font-size:13px;">${richHtml(c)}</span></label>`).join('')}
+    </div>
+    <div style="display:flex;justify-content:center;margin-top:10px;"><button class="qsub" onclick="window._qMulti()">Submit</button></div>`;
+  } else if (t==='short-answer') {
+    area.innerHTML=`<input id="qs-input" class="qinput" placeholder="Your answer…"/>
+    <div style="display:flex;justify-content:center;margin-top:9px;"><button class="qsub" onclick="window._qShort()">Submit</button></div>`;
+  } else if (t==='match-pairs') {
+    const pairs=matchPairs(item);
+    const prompts=pairs.map(p=>p.prompt); const ms=pairs.map(p=>p.match);
+    area.innerHTML=`<div>${prompts.map((pr,i)=>`<div class="qpair-row"><div class="qpair-left">${richHtml(pr)}</div>
+      <select class="qsel" data-p="${i}">${ms.map((m,mi)=>`<option value="${mi}">${esc(plainText(m))}</option>`).join('')}</select></div>`).join('')}</div>
+    <div style="display:flex;justify-content:center;margin-top:9px;"><button class="qsub" onclick="window._qPairs(${JSON.stringify(JSON.stringify({prompts,ms}))})">Submit</button></div>`;
+  } else if (t==='sort-items') {
+    const exp=sortExpected(item); const shuf=rnd(exp);
+    area.innerHTML=`<div>${exp.map((_,oi)=>`<div class="qpair-row">
+      <div class="qpair-left" style="font-weight:800;color:var(--accent2);">${oi+1}.</div>
+      <select class="qsel" data-o="${oi}">${shuf.map((c,ci)=>`<option value="${ci}">${esc(plainText(c))}</option>`).join('')}</select></div>`).join('')}</div>
+    <div style="display:flex;justify-content:center;margin-top:9px;"><button class="qsub" onclick="window._qSort(${JSON.stringify(JSON.stringify({shuf}))})">Submit</button></div>`;
+  } else {
+    area.innerHTML=`<div style="display:flex;justify-content:center;"><button class="qsub" onclick="window._qAck()">✅ Ready</button></div>`;
+  }
+
+  // save item ref for sort
+  window._currentQuizItem = item;
+}
+
+function answerExplainText(item, data) {
+  const t = itype(item);
+  if (t === 'true-false' || t === 'mcq-single') {
+    const ch = choices(item);
+    const idx = Number(data?.correctIndex ?? correctIdx(item));
+    return ch[idx] ? plainText(ch[idx]) : '';
+  }
+  if (t === 'mcq-multi') {
+    const ch = choices(item);
+    const idxs = Array.isArray(data?.correctIndices) ? data.correctIndices : correctIdxs(item);
+    const vals = idxs.map(i => ch[i]).filter(Boolean).map(v => plainText(v));
+    return vals.join(', ');
+  }
+  if (t === 'short-answer') {
+    return Array.isArray(item?.answers) ? item.answers.map(a => String(a ?? '').trim()).filter(Boolean).slice(0, 3).join(' / ') : '';
+  }
+  if (t === 'match-pairs') {
+    return 'Match each pair exactly';
+  }
+  if (t === 'sort-items') {
+    return 'Use the correct order';
+  }
+  return '';
+}
+
+function _submitQuiz(data) {
+  if (quizAnswered) return;
+  quizAnswered=true;
+  clearInterval(quizTimerInt);
+  // disable all buttons
+  el('quiz-choices').querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
+  sdk.player.sendAction('submit_answer',{ stationId:activeQuizStation, data }).catch(e=>console.error(e));
+  // result comes back via onEvent
+}
+
+window._qPick = (idx) => {
+  if (quizAnswered) return;
+  const btns = el('quiz-choices').querySelectorAll('.qbtn');
+  btns.forEach((b,i)=>{ if(i===idx) b.classList.add('flash-correct'); else b.classList.add('flash-wrong'); });
+  setTimeout(()=>_submitQuiz({optionIndex:idx}), 150);
+};
+window._qMulti = () => {
+  const sel=[...el('quiz-choices').querySelectorAll('input[type="checkbox"]:checked')].map(c=>Number(c.getAttribute('data-i'))).filter(Number.isInteger);
+  _submitQuiz({selectedIndices:sel});
+};
+window._qShort = () => _submitQuiz({text: el('qs-input')?.value??''});
+window._qPairs = (jsonStr) => {
+  const {prompts,ms}=JSON.parse(jsonStr);
+  const pairs=prompts.map((pr,i)=>{ const sel=el('quiz-choices').querySelector(`select[data-p="${i}"]`); const mi=Number(sel?.value??0); return{prompt:pr,match:ms[mi]??''}; });
+  _submitQuiz({pairs});
+};
+window._qSort = (jsonStr) => {
+  const {shuf}=JSON.parse(jsonStr);
+  const item=window._currentQuizItem; const exp=sortExpected(item);
+  const ordered=exp.map((_,oi)=>{ const sel=el('quiz-choices').querySelector(`select[data-o="${oi}"]`); return shuf[Number(sel?.value??0)]??''; });
+  _submitQuiz({orderedItems:ordered});
+};
+window._qAck = () => _submitQuiz({ack:true});
+
+// ─────────────────────────────────────────────────────────
+//  PLAYER HUD RENDER  (called whenever state updates)
+// ─────────────────────────────────────────────────────────
+function renderPlayerHud(state) {
+  if (!state) return;
+  el('hud-score').textContent = `🏆 Score: ${state.teamScore??0}`;
+  const myScore = state.scores?.[playerData.myId]??0;
+  el('hud-q-remaining').textContent = `Me: ${myScore} pts`;
+  const myOrder = getPlayerActiveOrder(state, playerData.myId);
+  const nextStep=myOrder ? myOrder.steps[myOrder.currentStep] : null;
+  el('task-hint').textContent = myOrder
+    ? `🎯 Next: ${nextStep} for ${myOrder.name}`
+    : '📋 Pick a free order card to start';
+
+  // orders
+  const orders=(state.orders??[]).filter(o=>!o.expired||o.timeLeft>-3);
+  el('hud-orders').innerHTML = orders.map(o=>{
+    const pct=Math.max(0,(o.timeLeft/o.totalTime)*100);
+    const fc=pct>50?'var(--green)':pct>25?'var(--accent2)':'var(--red)';
+    const mine=o.claimedBy===playerData.myId;
+    const free=!o.claimedBy;
+    const ownerName=o.claimedBy ? (sdk.room.getPlayer(o.claimedBy)?.name ?? 'Other chef') : '';
+    const css = `ord-card${mine?' mine':''}${free?' pickable':' taken'}`;
+    return `<div class="${css}" data-order-id="${esc(o.id)}">
+      <div class="ord-name">${esc(o.name)}</div>
+      <div class="ord-owner">${mine?'✅ Your order':free?'Tap to claim':`👨‍🍳 ${esc(ownerName)}`}</div>
+      <div class="ord-pbar"><div class="ord-pfill" style="width:${pct}%;background:${fc};"></div></div>
+      <div class="ord-dots">${o.steps.map((s,i)=>`<div class="step-dot${i<o.currentStep?' done':i===o.currentStep?' cur':''}"></div>`).join('')}</div>
+    </div>`;
+  }).join('') || '<span style="font-size:11px;color:#555;">No orders yet</span>';
+  el('hud-orders').querySelectorAll('.ord-card.pickable').forEach((node) => {
+    node.addEventListener('click', () => claimOrder(node.getAttribute('data-order-id')));
+  });
+
+  // sync player meshes
+  if (kitchenReady) syncMeshes(state);
+}
+
+function syncMeshes(state) {
+  const players=sdk.room.getPlayers();
+  players.forEach((p,i)=>{
+    const colorNum=playerColorNum(i);
+    getOrMakePlayerMesh(p.id, colorNum);
+    if (!playerTargets[p.id]) playerTargets[p.id]={x:(i-Math.floor(players.length/2))*1.5, z:2};
+    const pos=state.playerPositions?.[p.id];
+    if (pos && p.id!==playerData.myId) playerTargets[p.id]={x:pos.x,z:pos.z};
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+//  SETTINGS UI LISTENERS
+// ─────────────────────────────────────────────────────────
+['s-timer','s-order-time','s-q-count','s-shuffle'].forEach(id=>{
+  el(id)?.addEventListener('change',()=>pushSettings().catch(()=>{}));
+});
+el('hd-end-btn')?.addEventListener('click', async ()=>{
+  stopOrderTick();
+  await sdk.host.updateState(d=>{ d.phase='finished'; });
+  renderHostDash(sdk.host.getState());
+  showScreen('host-finished');
+  renderLB('hf-board', sdk.host.getState());
+});
+el('hf-close-btn')?.addEventListener('click', async ()=>{
+  stopOrderTick();
+  await sdk.host.endGame({ scores: sdk.host.getState()?.scores??{} });
+});
+
+// ─────────────────────────────────────────────────────────
+//  SDK LIFECYCLE
+// ─────────────────────────────────────────────────────────
+sdk.onInit(async (init) => {
+  if (init.role==='host') {
+    hostData.init=init;
+    showScreen('host-settings');
+    const total=Math.max(1,Number(init.items?.length??1));
+    el('s-q-count').setAttribute('max',String(total));
+    el('s-q-count').value=String(Math.min(20,total));
+    await pushSettings();
+    await sdk.room.hostReady();
+    return;
+  }
+  // player
+  playerData.myId=init.self.id;
+  playerData.myName=init.self.name??'Chef';
+  showScreen('player-wait');
+  await sdk.room.clientReady();
+});
+
+// ─── HOST: start game ───
+sdk.onStartGameRequested(async ()=>{
+  if (sdk.room.role!=='host') return;
+  await pushSettings();
+  const S=sdk.settings.get()??{};
+  const timerSec  = Math.max(5,  Number(S.timerSec??20));
+  const orderTime = Math.max(30, Number(S.orderTime??90));
+  const qPerPlayer= Math.max(1,  Number(S.qPerPlayer??20));
+  const doShuffle = Boolean(S.doShuffle);
+
+  const sourceItems=hostData.init?.items??[];
+  const itemPool = doShuffle ? rnd(sourceItems) : sourceItems.slice();
+
+  const scores={}, playerQueues={};
+  sdk.room.getPlayers().forEach(p=>{
+    scores[p.id]=0;
+    // each player gets their own shuffled copy of the item pool
+    playerQueues[p.id] = doShuffle ? rnd(itemPool) : itemPool.slice();
+  });
+
+  const initialOrders = [makeOrder(orderTime), makeOrder(orderTime+15)];
+
+  await sdk.host.setState({
+    phase:'playing',
+    timerSec,
+    orderTime,
+    qPerPlayer,
+    scores,
+    teamScore:0,
+    totalCorrect:0,
+    totalWrong:0,
+    ordersDone:0,
+    playerQueues,          // per-player question queue
+    playerQIdx:{},         // per-player question index
+    busyPlayers:{},        // playerId -> stationId (currently answering)
+    stunnedUntil:{},       // playerId -> timestamp in ms
+    playerActiveOrder:{},  // playerId -> claimed order id
+    orders: initialOrders,
+    playerPositions:{},
+    feed:[],
+    itemPool: itemPool.slice(0, qPerPlayer), // for display count only
+  });
+
+  showScreen('host-dash');
+  renderHostDash(sdk.host.getState());
+  startOrderTick();
+
+  // officially start game so players get onState
+  await sdk.room.startGame();
+});
+
+// ─── HOST: player join / reconnect ───
+sdk.onPlayerJoin(async (pInfo, meta)=>{
+  if (sdk.room.role!=='host') return;
+  if (meta.isLateJoin||meta.isReconnect) {
+    const st=sdk.host.getState();
+    if (st) await sdk.host.sendStateTo(pInfo.id, st);
+  }
+});
+
+// ─── HOST: player actions ───
+sdk.onPlayerAction(async (playerId, action)=>{
+  if (sdk.room.role!=='host') return;
+  const state=sdk.host.getState();
+  if (!state || state.phase==='finished') return;
+
+  // ── move ──
+  if (action?.type==='move') {
+    const x=Number(action.data?.x??0), z=Number(action.data?.z??0);
+    if (isFinite(x)&&isFinite(z)) {
+      await sdk.host.updateState(d=>{ if(!d.playerPositions)d.playerPositions={}; d.playerPositions[playerId]={x,z}; });
+      // no need to re-render dash for moves
+    }
+    return;
+  }
+
+  // ── claim_order ──
+  if (action?.type==='claim_order') {
+    const orderId = String(action.data?.orderId ?? '');
+    const st = sdk.host.getState();
+    const myActive = st.playerActiveOrder?.[playerId];
+    if (myActive) {
+      await sdk.host.sendEvent(playerId, { type: 'claim_result', data: { ok: false, reason: 'already_have_order' } });
+      return;
+    }
+    const ord = (st.orders || []).find(o => o.id === orderId && !o.done && !o.expired);
+    if (!ord) {
+      await sdk.host.sendEvent(playerId, { type: 'claim_result', data: { ok: false, reason: 'order_missing' } });
+      return;
+    }
+    if (ord.claimedBy) {
+      await sdk.host.sendEvent(playerId, { type: 'claim_result', data: { ok: false, reason: 'already_claimed' } });
+      return;
+    }
+    await sdk.host.updateState((d) => {
+      if (!d.playerActiveOrder) d.playerActiveOrder = {};
+      const target = (d.orders || []).find(o => o.id === orderId && !o.done && !o.expired);
+      if (!target || target.claimedBy || d.playerActiveOrder[playerId]) return;
+      target.claimedBy = playerId;
+      d.playerActiveOrder[playerId] = orderId;
+    });
+    await sdk.host.sendEvent(playerId, { type: 'claim_result', data: { ok: true, orderId } });
+    renderHostDash(sdk.host.getState());
+    return;
+  }
+
+  // ── non-quiz station action ──
+  if (action?.type==='station_action') {
+    const sid=action.data?.stationId;
+    const now = Date.now();
+    if ((state.stunnedUntil?.[playerId] ?? 0) > now) return;
+    const activeOrder = getPlayerActiveOrder(state, playerId);
+    if (!activeOrder) {
+      await sdk.host.sendEvent(playerId, { type:'claim_result', data:{ ok:false, reason:'pick_order_first' } });
+      return;
+    }
+    const def=STATION_META[sid];
+    const pname=sdk.room.getPlayers().find(p=>p.id===playerId)?.name??'Someone';
+    await sdk.host.updateState(d=>{
+      pushFeed(d,{ type:'station', pname, station:def?.label??sid, icon:def?.icon??'⚙️' });
+      // if service station: advance order step
+      if (sid==='service') {
+        const oid = d.playerActiveOrder?.[playerId];
+        const ord=(d.orders||[]).find(o=>o.id===oid&&!o.done&&!o.expired);
+        if (ord && ord.steps[ord.currentStep] === 'Service') {
+          ord.done=true;
+          ord.claimedBy=null;
+          d.ordersDone=(d.ordersDone??0)+1;
+          d.teamScore=(d.teamScore??0)+200;
+          d.scores[playerId]=(d.scores[playerId]??0)+50;
+          if (d.playerActiveOrder) delete d.playerActiveOrder[playerId];
+          pushFeed(d,{type:'order_done',ordName:ord.name});
+          // spawn new order
+          d.orders.push(makeOrder(d.orderTime));
+        }
+      }
+      if (sid==='fridge') {
+        const oid = d.playerActiveOrder?.[playerId];
+        const ord=(d.orders||[]).find(o=>o.id===oid&&!o.done&&!o.expired);
+        if (ord && ord.steps[ord.currentStep] === 'Fridge') ord.currentStep=Math.min(ord.currentStep+1, ord.steps.length-1);
+      }
+    });
+    renderHostDash(sdk.host.getState());
+    return;
+  }
+
+  // ── request_question ──
+  if (action?.type==='request_question') {
+    const sid=action.data?.stationId;
+    const st=sdk.host.getState();
+    const now = Date.now();
+    if ((st.stunnedUntil?.[playerId] ?? 0) > now) {
+      await sdk.host.sendEvent(playerId, { type:'still_stunned', data:{ leftMs: (st.stunnedUntil[playerId] - now) } });
+      return;
+    }
+    const activeOrder = getPlayerActiveOrder(st, playerId);
+    if (!activeOrder) {
+      await sdk.host.sendEvent(playerId, { type:'claim_result', data:{ ok:false, reason:'pick_order_first' } });
+      return;
+    }
+    const expected = activeOrder.steps[activeOrder.currentStep];
+    if (stationStepName(sid) !== expected) {
+      await sdk.host.sendEvent(playerId, { type:'wrong_station', data:{ expected, stationId:sid } });
+      return;
+    }
+    if (st.busyPlayers?.[playerId]) return;
+    // Get player's personal queue
+    const queue = st.playerQueues?.[playerId];
+    if (!queue||queue.length===0) {
+      // No more questions for this player
+      await sdk.host.sendEvent(playerId, { type:'no_questions', data:{ stationId:sid } });
+      return;
+    }
+    const idx=st.playerQIdx?.[playerId]??0;
+    if (idx>=queue.length||idx>=st.qPerPlayer) {
+      await sdk.host.sendEvent(playerId, { type:'no_questions', data:{ stationId:sid } });
+      return;
+    }
+    const item=queue[idx];
+    // mark player as busy
+    await sdk.host.updateState(d=>{
+      if(!d.busyPlayers)d.busyPlayers={};
+      d.busyPlayers[playerId]=sid;
+    });
+    // send question only to that player
+    await sdk.host.sendEvent(playerId, { type:'your_question', data:{ item, stationId:sid, timerSec:st.timerSec } });
+    renderHostDash(sdk.host.getState());
+    return;
+  }
+
+  // ── submit_answer ──
+  if (action?.type==='submit_answer') {
+    const sid=action.data?.stationId;
+    const answerData=action.data?.data??{};
+    const timedOut=Boolean(action.data?.timedOut);
+    const st=sdk.host.getState();
+    const idx=st.playerQIdx?.[playerId]??0;
+    const queue=st.playerQueues?.[playerId]??[];
+    const item=queue[idx];
+    if (!item) return;
+    const pname=sdk.room.getPlayers().find(p=>p.id===playerId)?.name??'Someone';
+
+    let correct=false;
+    if (!timedOut && isValidPayload(item,answerData)) {
+      correct=checkAnswer(item,answerData);
+    }
+
+    await sdk.host.updateState(d=>{
+      // advance this player's question index
+      if(!d.playerQIdx) d.playerQIdx={};
+      d.playerQIdx[playerId]=(d.playerQIdx[playerId]??0)+1;
+      // clear busy
+      if(d.busyPlayers) delete d.busyPlayers[playerId];
+      // score
+      if(correct) {
+        d.scores[playerId]=(d.scores[playerId]??0)+100;
+        d.teamScore=(d.teamScore??0)+100;
+        d.totalCorrect=(d.totalCorrect??0)+1;
+        // advance the relevant order step
+        const oid=d.playerActiveOrder?.[playerId];
+        const ord=(d.orders||[]).find(o=>o.id===oid&&!o.done&&!o.expired);
+        const expectedLabel = stationStepName(sid);
+        if(ord && ord.steps[ord.currentStep]===expectedLabel) ord.currentStep=Math.min(ord.currentStep+1, ord.steps.length-1);
+        pushFeed(d,{type:'correct',pname,station:STATION_META[sid]?.label??sid,q:plainText(item.question).slice(0,60)});
+      } else {
+        if(!d.stunnedUntil) d.stunnedUntil={};
+        d.stunnedUntil[playerId]=Date.now()+3000;
+        d.totalWrong=(d.totalWrong??0)+1;
+        pushFeed(d,{type:'wrong',pname,station:STATION_META[sid]?.label??sid,q:plainText(item.question).slice(0,60)});
+      }
+    });
+
+    // send result back to player
+    const revealData={ correct, stationId:sid, correctIndex:correctIdx(item), correctIndices:correctIdxs(item), timedOut };
+    await sdk.host.sendEvent(playerId, { type:'answer_result', data: revealData });
+    renderHostDash(sdk.host.getState());
+
+    // Check if game is over (all players exhausted their queues)
+    const latestState=sdk.host.getState();
+    const allDone=sdk.room.getPlayers().every(p=>{
+      const qi=latestState.playerQIdx?.[p.id]??0;
+      return qi>=(latestState.playerQueues?.[p.id]?.length??0)||qi>=latestState.qPerPlayer;
+    });
+    if (allDone) {
+      stopOrderTick();
+      await sdk.host.updateState(d=>{ d.phase='finished'; });
+      showScreen('host-finished');
+      renderLB('hf-board', sdk.host.getState());
+    }
+    return;
+  }
+});
+
+// ─── PLAYER: state updates ───
+sdk.onState((state)=>{
+  if (sdk.room.role!=='player') return;
+  if (!state) return;
+
+  if (state.phase==='finished') {
+    closeQuiz();
+    showScreen('player-finished');
+    el('pf-my-score').textContent=`Your score: ${state.scores?.[playerData.myId]??0} pts`;
+    // build LB
+    const rows=sdk.room.getPlayers().map(p=>({id:p.id,name:p.name,score:state.scores?.[p.id]??0})).sort((a,b)=>b.score-a.score);
+    const medals=['🥇','🥈','🥉'];
+    el('pf-board').innerHTML=rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
+    return;
+  }
+
+  // show kitchen
+  if (!kitchenReady) { showScreen('kitchen-screen'); initKitchen(); }
+  else showScreen('kitchen-screen');
+
+  renderPlayerHud(state);
+});
+
+// ─── PLAYER: events from host ───
+sdk.onEvent((event)=>{
+  if (sdk.room.role!=='player') return;
+  const { type, data } = event;
+
+  if (type==='your_question') {
+    // host assigned us a question
+    openQuiz(data.item, data.timerSec, data.stationId);
+    el('action-hint').textContent=`🤔 Answering for ${STATION_META[data.stationId]?.label??data.stationId}…`;
+    return;
+  }
+
+  if (type==='no_questions') {
+    floatMsg('📭 No more questions!','#ffd166');
+    el('action-hint').textContent='📭 You\'ve used all your questions!';
+    return;
+  }
+
+  if (type==='claim_result') {
+    if (data?.ok) {
+      floatMsg('✅ Order claimed!','#22c55e');
+      el('action-hint').textContent='👣 Follow the highlighted next station';
+    } else {
+      const reason = data?.reason;
+      const text = reason==='already_claimed' ? '⛔ Already claimed by another chef'
+        : reason==='already_have_order' ? '🧾 Finish your current order first'
+        : reason==='pick_order_first' ? '📋 Pick an order first'
+        : '❌ Could not claim order';
+      floatMsg(text,'#ef233c');
+      el('action-hint').textContent=text;
+    }
+    return;
+  }
+
+  if (type==='wrong_station') {
+    const expected = data?.expected || 'next station';
+    floatMsg(`➡️ Go to ${expected}`,'#ffd166');
+    el('action-hint').textContent = `➡️ Wrong station. Next is ${expected}`;
+    return;
+  }
+
+  if (type==='still_stunned') {
+    floatMsg('😵 Still stunned!','#ef233c');
+    el('action-hint').textContent='😵 Wait until stun ends';
+    return;
+  }
+
+  if (type==='answer_result') {
+    const { correct, correctIndex, correctIndices, timedOut, stationId } = data;
+    const quizItem = window._currentQuizItem;
+    // Show result in quiz modal briefly
+    const fb=el('quiz-feedback');
+    if (timedOut) {
+      const ans = answerExplainText(quizItem, data);
+      fb.textContent = ans ? `⏰ Time's up! Correct: ${ans}` : '⏰ Time\'s up!';
+      fb.className='fb-wrong';
+    } else if (correct) {
+      fb.textContent='✅ Correct! +100 pts'; fb.className='fb-correct';
+      floatMsg('+100 🎉','var(--green)');
+    } else {
+      const ans = answerExplainText(quizItem, { correctIndex, correctIndices });
+      fb.textContent = ans ? `❌ Wrong! Correct: ${ans}` : '❌ Wrong! Stunned 3s…';
+      fb.className='fb-wrong';
+      applyStun();
+      floatMsg('😵 Stunned!','var(--red)');
+    }
+    fb.style.display='block';
+
+    // Highlight correct answer in quiz modal if mcq
+    if (!timedOut) {
+      const btns=el('quiz-choices')?.querySelectorAll('.qbtn')||[];
+      btns.forEach((b,i)=>{
+        b.disabled=true;
+        if(i===correctIndex){ b.classList.remove('flash-wrong'); b.classList.add('flash-correct'); }
+      });
+    }
+
+    setTimeout(()=>{
+      closeQuiz();
+      const meta=STATION_META[stationId]||{};
+      el('action-hint').textContent = correct
+        ? `${meta.icon||'✅'} Task complete at ${meta.label||stationId}!`
+        : `❌ Wrong — retry ${meta.label||stationId} later`;
+    }, correct ? 900 : 3000);
+    return;
+  }
+});
+
+// ─── GAME END ───
+sdk.onGameEnd((result)=>{
+  stopOrderTick();
+  closeQuiz();
+  const scores=result?.scores??{};
+  const state=sdk.room.role==='host'?(sdk.host.getState()??{}):(sdk.player.state??{});
+  const merged={...state, phase:'finished', scores};
+  if (sdk.room.role==='host') {
+    showScreen('host-finished');
+    renderLB('hf-board', merged);
+  } else {
+    showScreen('player-finished');
+    el('pf-my-score').textContent=`Your score: ${scores[playerData.myId]??0} pts`;
+    const rows=sdk.room.getPlayers().map(p=>({id:p.id,name:p.name,score:scores[p.id]??0})).sort((a,b)=>b.score-a.score);
+    const medals=['🥇','🥈','🥉'];
+    el('pf-board').innerHTML=rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
+  }
+});
+
+// ─── CONNECT ───
+try {
+  await sdk.connect();
+} catch(e) {
+  console.error('SDK connect failed',e);
+  el('error-text').textContent='Failed to connect to the host app.';
+  showScreen('error-screen');
+}
+</script>
+</body>
+</html>
