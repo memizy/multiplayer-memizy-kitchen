@@ -687,10 +687,11 @@ const playerTargets = {};
 const playerCurPos  = {};
 
 const STATIONS = [
-  { id:'fridge',  label:'🧊 Fridge',   col:0x93c5fd, pos:[-3.0, 0.5,  1.5] },
-  { id:'prep',    label:'🔪 Prep',     col:0xfcd34d, pos:[ 0,   0.5,  5.0] },
-  { id:'stove',   label:'🔥 Stove',    col:0x475569, pos:[ 3.0, 0.5,  1.5] },
-  { id:'service', label:'🛎 Service',  col:0x34d399, pos:[ 0,   0.5, -2.0] },
+  // Zvýšením třetí hodnoty (osy Z) o 2.0 posuneme stanice níže k okraji obrazovky
+  { id:'fridge',  label:'🧊 Fridge',   col:0x93c5fd, pos:[-3.0, 0.5,  3.5] },
+  { id:'prep',    label:'🔪 Prep',     col:0xfcd34d, pos:[ 0,   0.5,  7.0] },
+  { id:'stove',   label:'🔥 Stove',    col:0x475569, pos:[ 3.0, 0.5,  3.5] },
+  { id:'service', label:'🛎 Service',  col:0x34d399, pos:[ 0,   0.5,  0.0] },
 ];
 
 function initKitchen() {
@@ -747,33 +748,37 @@ function initKitchen() {
   const street = new THREE.Mesh(new THREE.PlaneGeometry(30, 4), new THREE.MeshStandardMaterial({color: 0xd6d3d1, roughness: 0.9}));
   street.rotation.x = -Math.PI/2; street.position.set(0, 0.02, -4.5); street.receiveShadow = true; scene3.add(street);
 
-  // Dlaždice kuchyně (světle hnědé a pískové tóny, nerušivé)
+  // Přechodový pás písku mezi promenádou a kuchyní
+  const midSand = new THREE.Mesh(new THREE.PlaneGeometry(30, 4), new THREE.MeshStandardMaterial({color: 0xe6cc98, roughness: 1}));
+  midSand.rotation.x = -Math.PI/2; midSand.position.set(0, 0.01, -2.5); midSand.receiveShadow = true; scene3.add(midSand);
+
+  // Dlaždice kuchyně (obří plocha pokrývající všechny modré mezery obrazovky)
   const tileGeo = new THREE.PlaneGeometry(1, 1);
-  const tileMatDark = new THREE.MeshStandardMaterial({color: 0xc19a6b, roughness: 0.9}); // Tmavší světle hnědá
-  const tileMatLight = new THREE.MeshStandardMaterial({color: 0xd2b48c, roughness: 0.9}); // Světlejší pískově hnědá
-  for(let x=-5; x<=5; x++) { // Menší rozsah smyčky (původně bylo -6 až 6)
-    for(let z=-1; z<=8; z++) { 
-      if(Math.abs(x)>4 || z < -1) continue; // Zúžení do stran (max 4 od středu)
+  const tileMatDark = new THREE.MeshStandardMaterial({color: 0xc19a6b, roughness: 0.9});
+  const tileMatLight = new THREE.MeshStandardMaterial({color: 0xd2b48c, roughness: 0.9});
+  for(let x=-12; x<=12; x++) { 
+    for(let z=-1; z<=14; z++) { 
       const tile = new THREE.Mesh(tileGeo, (Math.abs(x)+Math.abs(z))%2===0 ? tileMatLight : tileMatDark);
       tile.position.set(x, 0.03, z);
       tile.rotation.x = -Math.PI/2; tile.receiveShadow=true; scene3.add(tile);
     }
   }
 
-  // --- KONTINUÁLNÍ PULTY (TENKÉ, POSUNUTÉ DOLŮ) ---
-  const baseMat = new THREE.MeshStandardMaterial({color: 0x94a3b8, roughness: 0.9}); // Šedá linka pultů (nahrazuje křiklavě bílou)
+  // --- KONTINUÁLNÍ PULTY (POSUNUTÉ DOLŮ O +2.0) ---
+  // Stříbrnější šedá barva s odlesky (změněn materiál)
+  const baseMat = new THREE.MeshStandardMaterial({color: 0xF6F6F6, roughness: 0.4, metalness: 0.6}); 
 
   const cLeft = new THREE.Mesh(new THREE.BoxGeometry(1, 1.35, 8), baseMat);
-  cLeft.position.set(-3.0, 0.675, 1.5); cLeft.receiveShadow=true; cLeft.castShadow=true; scene3.add(cLeft);
+  cLeft.position.set(-3.0, 0.675, 3.5); cLeft.receiveShadow=true; cLeft.castShadow=true; scene3.add(cLeft);
   
   const cRight = new THREE.Mesh(new THREE.BoxGeometry(1, 1.35, 8), baseMat);
-  cRight.position.set(3.0, 0.675, 1.5); cRight.receiveShadow=true; cRight.castShadow=true; scene3.add(cRight);
+  cRight.position.set(3.0, 0.675, 3.5); cRight.receiveShadow=true; cRight.castShadow=true; scene3.add(cRight);
   
   const cBot = new THREE.Mesh(new THREE.BoxGeometry(7, 1.35, 1), baseMat);
-  cBot.position.set(0, 0.675, 5.0); cBot.receiveShadow=true; cBot.castShadow=true; scene3.add(cBot);
+  cBot.position.set(0, 0.675, 7.0); cBot.receiveShadow=true; cBot.castShadow=true; scene3.add(cBot);
   
   const cTop = new THREE.Mesh(new THREE.BoxGeometry(7, 1.35, 1), baseMat);
-  cTop.position.set(0, 0.675, -2.0); cTop.receiveShadow=true; cTop.castShadow=true; scene3.add(cTop);
+  cTop.position.set(0, 0.675, 0.0); cTop.receiveShadow=true; cTop.castShadow=true; scene3.add(cTop);
 
   // Barevné stanice a pulty
   STATIONS.forEach(def => {
@@ -938,9 +943,9 @@ function onKitchenClick(e) {
 }
 
 function moveMe(x,z) {
-  // Omezíme pohyb hráčů pro užší kuchyňský čtverec (posunuto dolů o +1.5)
+  // Omezíme pohyb hráčů pro novou posunutou pozici kuchyně
   x = Math.max(-1.1, Math.min(1.1, x)); 
-  z = Math.max(-1.2, Math.min(4.2, z));
+  z = Math.max(0.8, Math.min(6.2, z));
   playerTargets[playerData.myId]={x,z};
   sdk.player.sendAction('move',{x,z}).catch(()=>{});
 }
@@ -1222,7 +1227,8 @@ function syncMeshes(state) {
     if (!playerTargets[p.id]) {
       const row = Math.floor(i / 3);
       const col = i % 3;
-      playerTargets[p.id] = {x: (col - 1) * 0.8, z: ((row - 0.5) * 1.5) + 1.5};
+      // Posunuto spawnování o +2.0
+      playerTargets[p.id] = {x: (col - 1) * 0.8, z: ((row - 0.5) * 1.5) + 3.5};
     }
     
     const pos=state.playerPositions?.[p.id];
