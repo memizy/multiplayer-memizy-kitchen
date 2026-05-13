@@ -245,6 +245,19 @@
       .step-dot { width: 6px; height: 6px; }
       #quiz-inner { padding: 14px; border-radius: 14px; }
       .qgrid { grid-template-columns: 1fr; }
+
+      /* Úpravy pro Settings / Finished panely na malých obrazovkách */
+      .panel { padding: 14px; border-radius: 12px; }
+      .panel-title { font-size: 18px; margin-bottom: 2px; }
+      .panel-sub { font-size: 11px; margin-bottom: 10px; }
+      .srow { padding: 5px 0; }
+      .srow label { font-size: 12px; }
+      .sinput { padding: 4px 8px; font-size: 12px; width: 60px; }
+      .scheck { width: 16px; height: 16px; }
+
+      /* Zmenšení velkých emoji ikon v panelech (přes inline styl hack) */
+      .panel > div[style*="font-size:52px"] { font-size: 34px !important; margin-bottom: 2px !important; }
+      .screen > div[style*="font-size:64px"] { font-size: 42px !important; }
     }
   </style>
 </head>
@@ -616,16 +629,33 @@ function startOrderTick() {
       changed = true;
       if (ord.timeLeft <= 0) {
         ord.expired = true;
-        ord.finishedAt = now; 
-        
-        // Pokud si ji někdo vzal a nestihl ji, strhneme body i jemu
+        ord.finishedAt = now;
+        if (!state.scores) state.scores = {};
+
         if (ord.claimedBy) {
-           if (!state.scores) state.scores = {};
-           state.scores[ord.claimedBy] = Math.max(0, (state.scores[ord.claimedBy]??0) - 80);
+           // Single claimer: deduct up to 80 from player; team loses exactly that amount
+           const oldScore = state.scores[ord.claimedBy] ?? 0;
+           const newScore = Math.max(0, oldScore - 80);
+           state.scores[ord.claimedBy] = newScore;
+           state.teamScore = Math.max(0, (state.teamScore ?? 0) - (oldScore - newScore));
+
            if (state.playerActiveOrder) delete state.playerActiveOrder[ord.claimedBy];
+        } else {
+           // Unclaimed: split 80 penalty across all players; team loses sum of actual player losses
+           const players = sdk.room.getPlayers();
+           const pCount = Math.max(1, players.length);
+           const penalty = Math.floor(80 / pCount);
+
+           let totalDiff = 0;
+           players.forEach(p => {
+             const oldScore = state.scores[p.id] ?? 0;
+             const newScore = Math.max(0, oldScore - penalty);
+             totalDiff += (oldScore - newScore);
+             state.scores[p.id] = newScore;
+           });
+           state.teamScore = Math.max(0, (state.teamScore ?? 0) - totalDiff);
         }
-        
-        state.teamScore = Math.max(0, (state.teamScore??0) - 80);
+
         pushFeed(state, { type:'order_expired', ordName: ord.name });
       }
     }
