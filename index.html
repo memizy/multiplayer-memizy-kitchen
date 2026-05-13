@@ -1162,11 +1162,27 @@ function onTapStation(sid) {
   } else {
     // Non-quiz station: send station action directly
     sdk.player.sendAction('station_action',{ stationId: sid }).catch(e=>console.error(e));
-    const msgs = {
-      fridge:  { text:'🧊 Grabbed ingredient!', col:'#3b82f6' },
-      service: { text:'🛎 Order delivered!',     col:'#22c55e' },
-    };
-    const m = msgs[sid]; if(m) floatMsg(m.text,m.col);
+    
+    if (sid === 'fridge') {
+      // Dynamic ingredients based on the active order
+      const ingredients = {
+        '🥗 Garden Salad': '🥬 Grabbed lettuce & tomatoes!',
+        '🍝 Pasta Bolognese': '🍝 Grabbed pasta & beef!',
+        '🥩 Grilled Steak': '🥩 Grabbed raw steak!',
+        '🍜 Ramen Bowl': '🍜 Grabbed noodles & broth!',
+        '🥪 Club Sandwich': '🍞 Grabbed bread & turkey!',
+        '🍛 Curry': '🧅 Grabbed veggies & spices!',
+        '🧆 Falafel Plate': '🧆 Grabbed chickpeas!',
+        '🫕 Stew': '🥔 Grabbed potatoes & meat!',
+        '🍕 Margherita Pizza': '🍅 Grabbed dough & tomatoes!',
+        '🥘 Paella': '🍤 Grabbed rice & seafood!'
+      };
+      const text = ingredients[activeOrder.name] || '🧊 Grabbed ingredients!';
+      floatMsg(text, '#3b82f6');
+    } else if (sid === 'service') {
+      floatMsg('🛎 Order delivered!', '#22c55e');
+    }
+    
     el('action-hint').textContent = `${def.icon} Used ${def.label}`;
   }
 }
