@@ -642,7 +642,7 @@ function startOrderTick() {
            if (state.playerActiveOrder) delete state.playerActiveOrder[ord.claimedBy];
         } else {
            // Unclaimed: split 80 penalty across all players; team loses sum of actual player losses
-           const players = sdk.room.getPlayers();
+           const players = rosterPlayers(state);
            const pCount = Math.max(1, players.length);
            const penalty = Math.floor(80 / pCount);
 
@@ -666,7 +666,7 @@ function startOrderTick() {
     if (state.orders.length !== oldLength) changed = true;
 
     // 2. Dynamické doplňování objednávek
-    const playerCount = sdk.room.getPlayers().length || 1;
+    const playerCount = rosterPlayers(state).length || 1;
     const targetOrders = Math.max(2, playerCount * 2);
 
     // Vždy okamžitě udržujeme alespoň 2
@@ -700,6 +700,13 @@ const PLAYER_COLORS_HEX = ['#ff6b35','#06d6a0','#ffd166','#b388ff','#4fc3f7','#f
 function playerColor(idx) { return PLAYER_COLORS_HEX[idx % PLAYER_COLORS_HEX.length]; }
 function playerColorNum(idx) { return parseInt(PLAYER_COLORS_HEX[idx%PLAYER_COLORS_HEX.length].slice(1),16); }
 
+/** Authoritative roster: host broadcasts `activePlayers` so clients see the same chefs as the host. */
+function rosterPlayers(state) {
+  const ap = state?.activePlayers;
+  if (Array.isArray(ap) && ap.length) return ap;
+  return sdk.room.getPlayers();
+}
+
 function renderHostDash(state) {
   if (!state) return;
   el('hd-team-score').textContent = state.teamScore ?? 0;
@@ -730,7 +737,7 @@ function renderHostDash(state) {
   }).join('') || '<span style="font-size:12px;color:#555;">No active orders</span>';
 
   // players
-  const players = sdk.room.getPlayers();
+  const players = rosterPlayers(state);
   el('hd-players-list').innerHTML = players.map((p,i) => {
     const sc = state.scores?.[p.id] ?? 0;
     const busy = state.busyPlayers?.[p.id] ? '⚙️' : '';
@@ -765,7 +772,7 @@ function renderLB(containerId, state) {
   }
 
   const medals = ['🥇','🥈','🥉'];
-  const rows = sdk.room.getPlayers()
+  const rows = rosterPlayers(state)
     .map(p => ({ id:p.id, name:p.name, score: state.scores?.[p.id]??0 }))
     .sort((a,b)=>b.score-a.score);
   root.innerHTML = rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
@@ -1458,7 +1465,7 @@ function renderPlayerHud(state) {
 }
 
 function syncMeshes(state) {
-  const players = sdk.room.getPlayers().slice();
+  const players = rosterPlayers(state).slice();
 
   // Fallback pro standalone HTML režim: Zaručíme, že ty jako lokální hráč se vždy vykreslíš
   if (playerData.myId && !players.find(p => p.id === playerData.myId)) {
@@ -1544,9 +1551,11 @@ sdk.onStartGameRequested(async ()=>{
   });
 
   const initialOrders = [makeOrder(orderTime), makeOrder(orderTime+15)];
+  const activePlayers = sdk.room.getPlayers().map(p => ({ id: p.id, name: p.name }));
 
   await sdk.host.setState({
     phase:'playing',
+    activePlayers,
     timerSec,
     orderTime,
     gameTimeLeft: gameTimeMin * 60, // Celkový čas hry ve vteřinách
@@ -1576,9 +1585,28 @@ sdk.onStartGameRequested(async ()=>{
 // ─── HOST: player join / reconnect ───
 sdk.onPlayerJoin(async (pInfo, meta)=>{
   if (sdk.room.role!=='host') return;
-  if (meta.isLateJoin||meta.isReconnect) {
-    const st=sdk.host.getState();
-    if (st) await sdk.host.sendStateTo(pInfo.id, st);
+  const st = sdk.host.getState();
+  if (st?.phase === 'playing') {
+    await sdk.host.updateState(d => {
+      if (!d.activePlayers) d.activePlayers = [];
+      if (!d.activePlayers.find(p => p.id === pInfo.id)) {
+        d.activePlayers.push({ id: pInfo.id, name: pInfo.name });
+      }
+      if (!d.scores) d.scores = {};
+      if (d.scores[pInfo.id] === undefined) d.scores[pInfo.id] = 0;
+      if (!d.playerQueues) d.playerQueues = {};
+      if (!d.playerQueues[pInfo.id]) {
+        const S = sdk.settings.get() || {};
+        const doShuffle = Boolean(S.doShuffle);
+        const sourceItems = hostData.init?.items ?? [];
+        const itemPool = doShuffle ? rnd(sourceItems) : sourceItems.slice();
+        d.playerQueues[pInfo.id] = doShuffle ? rnd(itemPool) : itemPool.slice();
+      }
+    });
+  }
+  if (meta.isLateJoin || meta.isReconnect) {
+    const st2 = sdk.host.getState();
+    if (st2) await sdk.host.sendStateTo(pInfo.id, st2);
   }
 });
 
@@ -1776,7 +1804,7 @@ sdk.onState((state)=>{
       <div style="margin-top:10px; font-size:18px; color:var(--accent2); font-weight:800;">Team Score: ${state.teamScore??0} pts</div>
       <div style="color:#aaa;font-size:12px;font-weight:normal;margin-top:4px;">Team Stats: ✅ ${state.totalCorrect??0} &nbsp;❌ ${state.totalWrong??0} &nbsp;🛎️ ${state.ordersDone??0}</div>`;
     // build LB
-    const rows=sdk.room.getPlayers().map(p=>({id:p.id,name:p.name,score:state.scores?.[p.id]??0})).sort((a,b)=>b.score-a.score);
+    const rows=rosterPlayers(state).map(p=>({id:p.id,name:p.name,score:state.scores?.[p.id]??0})).sort((a,b)=>b.score-a.score);
     const medals=['🥇','🥈','🥉'];
     el('pf-board').innerHTML=rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
     return;
@@ -1905,7 +1933,7 @@ sdk.onGameEnd((result)=>{
     el('pf-my-score').innerHTML=`Your score: ${scores[playerData.myId]??0} pts
       <div style="margin-top:10px; font-size:18px; color:var(--accent2); font-weight:800;">Team Score: ${merged.teamScore??0} pts</div>
       <div style="color:#aaa;font-size:12px;font-weight:normal;margin-top:4px;">Team Stats: ✅ ${merged.totalCorrect??0} &nbsp;❌ ${merged.totalWrong??0} &nbsp;🛎️ ${merged.ordersDone??0}</div>`;
-    const rows=sdk.room.getPlayers().map(p=>({id:p.id,name:p.name,score:scores[p.id]??0})).sort((a,b)=>b.score-a.score);
+    const rows=rosterPlayers(merged).map(p=>({id:p.id,name:p.name,score:scores[p.id]??0})).sort((a,b)=>b.score-a.score);
     const medals=['🥇','🥈','🥉'];
     el('pf-board').innerHTML=rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
   }
