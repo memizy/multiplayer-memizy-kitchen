@@ -599,9 +599,13 @@ function startOrderTick() {
       state.gameTimeLeft--;
       changed = true;
       if (state.gameTimeLeft <= 0) {
-         // Konec hry přes oficiální endGame() - tím se notifikují všichni hráči naráz
+         // Konec hry - pouze přepneme stav do 'finished', aby se zobrazila závěrečná obrazovka
          clearInterval(hostData.orderTick); hostData.orderTick = null;
-         await sdk.host.endGame({ scores: state.scores??{} });
+         state.phase = 'finished';
+         await sdk.host.setState(state);
+         renderHostDash(state);
+         showScreen('host-finished');
+         renderLB('hf-board', state);
          return;
       }
     }
@@ -1445,12 +1449,19 @@ function syncMeshes(state) {
 });
 el('hd-end-btn')?.addEventListener('click', async ()=>{
   stopOrderTick();
-  // Změněno z pouhého lokálního zobrazení na globální ukončení session pro všechny
-  await sdk.host.endGame({ scores: sdk.host.getState()?.scores??{} });
+  // Přepne všechny hráče na finální obrazovku se skórem (pomocí změny stavu)
+  const state = sdk.host.getState();
+  if (state) {
+    state.phase = 'finished';
+    await sdk.host.setState(state);
+    renderHostDash(state);
+    showScreen('host-finished');
+    renderLB('hf-board', state);
+  }
 });
 el('hf-close-btn')?.addEventListener('click', async ()=>{
-  // Tlačítko Close Room po skončení hry nyní prostě zavře iframe pluginu
-  await sdk.sys.exit();
+  // Až Tlačítko Close Room oficiálně ukončí hru a předá výsledky platformě Memizy
+  await sdk.host.endGame({ scores: sdk.host.getState()?.scores??{} });
 });
 
 // ─────────────────────────────────────────────────────────
