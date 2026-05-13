@@ -687,10 +687,10 @@ const playerTargets = {};
 const playerCurPos  = {};
 
 const STATIONS = [
-  { id:'fridge',  label:'🧊 Fridge',   col:0x93c5fd, pos:[-3.5, 0.5,  0] },
-  { id:'prep',    label:'🔪 Prep',     col:0xfcd34d, pos:[ 0,   0.5,  4] },
-  { id:'stove',   label:'🔥 Stove',    col:0x475569, pos:[ 3.5, 0.5,  0] },
-  { id:'service', label:'🛎 Service',  col:0x34d399, pos:[ 0,   0.5, -4] },
+  { id:'fridge',  label:'🧊 Fridge',   col:0x93c5fd, pos:[-3.0, 0.5,  0] },
+  { id:'prep',    label:'🔪 Prep',     col:0xfcd34d, pos:[ 0,   0.5,  3.5] },
+  { id:'stove',   label:'🔥 Stove',    col:0x475569, pos:[ 3.0, 0.5,  0] },
+  { id:'service', label:'🛎 Service',  col:0x34d399, pos:[ 0,   0.5, -3.5] },
 ];
 
 function initKitchen() {
@@ -743,24 +743,24 @@ function initKitchen() {
   // --- KONTINUÁLNÍ PULTY (TVAR ČTVERCE) ---
   const baseMat = new THREE.MeshStandardMaterial({color: 0x94a3b8, roughness: 0.8});
 
-  // Vytvoření spojené základny kolem hráčů
-  const cLeft = new THREE.Mesh(new THREE.BoxGeometry(2, 1.35, 10), baseMat);
-  cLeft.position.set(-3.5, 0.675, 0); cLeft.receiveShadow=true; cLeft.castShadow=true; scene3.add(cLeft);
+  // Vytvoření spojené základny kolem hráčů (tenčí pulty)
+  const cLeft = new THREE.Mesh(new THREE.BoxGeometry(1, 1.35, 8), baseMat);
+  cLeft.position.set(-3.0, 0.675, 0); cLeft.receiveShadow=true; cLeft.castShadow=true; scene3.add(cLeft);
   
-  const cRight = new THREE.Mesh(new THREE.BoxGeometry(2, 1.35, 10), baseMat);
-  cRight.position.set(3.5, 0.675, 0); cRight.receiveShadow=true; cRight.castShadow=true; scene3.add(cRight);
+  const cRight = new THREE.Mesh(new THREE.BoxGeometry(1, 1.35, 8), baseMat);
+  cRight.position.set(3.0, 0.675, 0); cRight.receiveShadow=true; cRight.castShadow=true; scene3.add(cRight);
   
-  const cBot = new THREE.Mesh(new THREE.BoxGeometry(5, 1.35, 2), baseMat);
-  cBot.position.set(0, 0.675, 4); cBot.receiveShadow=true; cBot.castShadow=true; scene3.add(cBot);
+  const cBot = new THREE.Mesh(new THREE.BoxGeometry(7, 1.35, 1), baseMat);
+  cBot.position.set(0, 0.675, 3.5); cBot.receiveShadow=true; cBot.castShadow=true; scene3.add(cBot);
   
-  const cTop = new THREE.Mesh(new THREE.BoxGeometry(5, 1.35, 2), baseMat);
-  cTop.position.set(0, 0.675, -4); cTop.receiveShadow=true; cTop.castShadow=true; scene3.add(cTop);
+  const cTop = new THREE.Mesh(new THREE.BoxGeometry(7, 1.35, 1), baseMat);
+  cTop.position.set(0, 0.675, -3.5); cTop.receiveShadow=true; cTop.castShadow=true; scene3.add(cTop);
 
   // Přidání interaktivních barevných stanic do pultů
   STATIONS.forEach(def => {
     const isHoriz = (def.id === 'prep' || def.id === 'service');
-    const dimX = isHoriz ? 3 : 2.1; 
-    const dimZ = isHoriz ? 2.1 : 3;
+    const dimX = isHoriz ? 3 : 1.1; 
+    const dimZ = isHoriz ? 1.1 : 3;
 
     // Tělo stanice (barevný předěl)
     const m = new THREE.Mesh(
