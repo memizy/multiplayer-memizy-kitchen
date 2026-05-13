@@ -330,6 +330,7 @@
       <div style="text-align:center;font-size:52px;margin-bottom:8px">🎉</div>
       <div class="panel-title">Kitchen Closed!</div>
       <div class="panel-sub" style="margin-bottom:14px;">Final team performance</div>
+      <div id="hf-team-summary" style="text-align:center; margin-bottom:18px; padding:12px; background:rgba(0,0,0,0.3); border-radius:12px;"></div>
       <div id="hf-board"></div>
       <div style="display:flex;gap:8px;justify-content:center;margin-top:16px;">
         <button id="hf-close-btn" class="gbtn sec">Close Room</button>
@@ -353,9 +354,11 @@
     <!-- HUD top -->
     <div id="hud-top">
       <div id="hud-row1" style="display:flex; align-items:center; justify-content:space-between;">
-        <span id="hud-score" style="flex:1;">🏆 Team: 0</span>
-        <span id="hud-time-left" style="flex:1; text-align:center; font-size:16px; font-weight:900; color:#ffd166; text-shadow:0 1px 4px rgba(0,0,0,0.8);"></span>
-        <span id="hud-q-remaining" style="flex:1; text-align:right;"></span>
+        <span id="hud-score">🏆 Team: 0</span>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span id="hud-time-left" style="font-size:16px; font-weight:900; color:#ffd166; text-shadow:0 1px 4px rgba(0,0,0,0.8);"></span>
+          <span id="hud-q-remaining"></span>
+        </div>
       </div>
       <div id="hud-orders"></div>
     </div>
@@ -712,6 +715,18 @@ function renderHostDash(state) {
 function renderLB(containerId, state) {
   const root = el(containerId);
   if (!root) return;
+
+  // Pokud je to host, vykreslíme i týmové statistiky a celkové skóre
+  const summaryEl = el('hf-team-summary');
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div style="font-size:26px; color:var(--accent2); font-weight:900; text-shadow:0 2px 5px rgba(0,0,0,0.5);">Team Score: ${state.teamScore??0}</div>
+      <div style="font-size:14px; color:#ddd; margin-top:6px; font-weight:600;">
+        ✅ ${state.totalCorrect??0} &nbsp;&nbsp;|&nbsp;&nbsp; ❌ ${state.totalWrong??0} &nbsp;&nbsp;|&nbsp;&nbsp; 🛎️ ${state.ordersDone??0}
+      </div>
+    `;
+  }
+
   const medals = ['🥇','🥈','🥉'];
   const rows = sdk.room.getPlayers()
     .map(p => ({ id:p.id, name:p.name, score: state.scores?.[p.id]??0 }))
@@ -1695,7 +1710,9 @@ sdk.onState((state)=>{
   if (state.phase==='finished') {
     closeQuiz();
     showScreen('player-finished');
-    el('pf-my-score').innerHTML=`Your score: ${state.scores?.[playerData.myId]??0} pts<br><span style="color:#aaa;font-size:12px;font-weight:normal;">Team Stats: ✅ ${state.totalCorrect??0} &nbsp;❌ ${state.totalWrong??0} &nbsp;🛎️ ${state.ordersDone??0}</span>`;
+    el('pf-my-score').innerHTML=`Your score: ${state.scores?.[playerData.myId]??0} pts
+      <div style="margin-top:10px; font-size:18px; color:var(--accent2); font-weight:800;">Team Score: ${state.teamScore??0} pts</div>
+      <div style="color:#aaa;font-size:12px;font-weight:normal;margin-top:4px;">Team Stats: ✅ ${state.totalCorrect??0} &nbsp;❌ ${state.totalWrong??0} &nbsp;🛎️ ${state.ordersDone??0}</div>`;
     // build LB
     const rows=sdk.room.getPlayers().map(p=>({id:p.id,name:p.name,score:state.scores?.[p.id]??0})).sort((a,b)=>b.score-a.score);
     const medals=['🥇','🥈','🥉'];
@@ -1823,7 +1840,9 @@ sdk.onGameEnd((result)=>{
     renderLB('hf-board', merged);
   } else {
     showScreen('player-finished');
-    el('pf-my-score').innerHTML=`Your score: ${scores[playerData.myId]??0} pts<br><span style="color:#aaa;font-size:12px;font-weight:normal;">Team Stats: ✅ ${merged.totalCorrect??0} &nbsp;❌ ${merged.totalWrong??0} &nbsp;🛎️ ${merged.ordersDone??0}</span>`;
+    el('pf-my-score').innerHTML=`Your score: ${scores[playerData.myId]??0} pts
+      <div style="margin-top:10px; font-size:18px; color:var(--accent2); font-weight:800;">Team Score: ${merged.teamScore??0} pts</div>
+      <div style="color:#aaa;font-size:12px;font-weight:normal;margin-top:4px;">Team Stats: ✅ ${merged.totalCorrect??0} &nbsp;❌ ${merged.totalWrong??0} &nbsp;🛎️ ${merged.ordersDone??0}</div>`;
     const rows=sdk.room.getPlayers().map(p=>({id:p.id,name:p.name,score:scores[p.id]??0})).sort((a,b)=>b.score-a.score);
     const medals=['🥇','🥈','🥉'];
     el('pf-board').innerHTML=rows.map((r,i)=>`<div class="lb-row"><span class="lb-rank">${medals[i]||`${i+1}.`}</span><span style="flex:1">${esc(r.name)}</span><span class="lb-score">${r.score} pts</span></div>`).join('');
