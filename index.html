@@ -268,8 +268,8 @@
         <input id="s-order-time" class="sinput" type="number" min="30" max="300" value="90" />
       </div>
       <div class="srow">
-        <label for="s-q-count">📋 Max questions per player</label>
-        <input id="s-q-count" class="sinput" type="number" min="1" step="1" value="20" />
+        <label for="s-game-time">⏳ Game duration (minutes)</label>
+        <input id="s-game-time" class="sinput" type="number" min="1" max="60" value="5" />
       </div>
       <div class="srow">
         <label for="s-shuffle">🔀 Shuffle questions</label>
@@ -297,11 +297,11 @@
 
     <!-- stat chips -->
     <div id="hd-stats">
-      <div class="stat-chip"><span class="stat-val" id="hd-team-score">0</span><span class="stat-lbl">Team Score</span></div>
+      <div class="stat-chip" style="background:var(--accent); min-width:85px;"><span class="stat-val" id="hd-time-left" style="font-size:26px;color:#fff;">00:00</span><span class="stat-lbl" style="color:#ffe;">Time Left</span></div>
+      <div class="stat-chip" style="min-width:85px;"><span class="stat-val" id="hd-team-score" style="font-size:26px;color:var(--green);">0</span><span class="stat-lbl">Team Score</span></div>
       <div class="stat-chip"><span class="stat-val" id="hd-correct">0</span><span class="stat-lbl">Correct</span></div>
       <div class="stat-chip"><span class="stat-val" id="hd-wrong">0</span><span class="stat-lbl">Wrong</span></div>
       <div class="stat-chip"><span class="stat-val" id="hd-orders-done">0</span><span class="stat-lbl">Orders Done</span></div>
-      <div class="stat-chip"><span class="stat-val" id="hd-q-left">—</span><span class="stat-lbl">Q's Left</span></div>
     </div>
 
     <!-- orders -->
@@ -537,11 +537,9 @@ function isValidPayload(item, data) {
 async function pushSettings() {
   const timerSec    = Math.max(5,  Number(el('s-timer').value   || 20));
   const orderTime   = Math.max(30, Number(el('s-order-time').value || 90));
-  const maxQ        = Math.max(1,  Number(hostData.init?.items?.length ?? 1));
-  const qPerPlayer  = Math.max(1,  Math.min(maxQ, Math.floor(Number(el('s-q-count').value || 20))));
+  const gameTimeMin = Math.max(1,  Number(el('s-game-time').value || 5));
   const doShuffle   = Boolean(el('s-shuffle').checked);
-  el('s-q-count').value = String(qPerPlayer);
-  await sdk.settings.set({ timerSec, orderTime, qPerPlayer, doShuffle });
+  await sdk.settings.set({ timerSec, orderTime, gameTimeMin, doShuffle });
   await sdk.settings.setValid(true);
 }
 
@@ -590,6 +588,22 @@ function startOrderTick() {
     if (!state || state.phase === 'finished') { clearInterval(hostData.orderTick); hostData.orderTick=null; return; }
     let changed = false;
     const now = Date.now();
+
+    // Hlavní časovač hry
+    if (state.gameTimeLeft !== undefined) {
+      state.gameTimeLeft--;
+      changed = true;
+      if (state.gameTimeLeft <= 0) {
+         // Konec hry
+         clearInterval(hostData.orderTick); hostData.orderTick = null;
+         state.phase = 'finished';
+         await sdk.host.setState(state);
+         renderHostDash(state);
+         showScreen('host-finished');
+         renderLB('hf-board', state);
+         return;
+      }
+    }
     
     for (const ord of state.orders) {
       if (ord.done || ord.expired) continue;
@@ -650,8 +664,13 @@ function renderHostDash(state) {
   el('hd-correct').textContent = state.totalCorrect ?? 0;
   el('hd-wrong').textContent = state.totalWrong ?? 0;
   el('hd-orders-done').textContent = state.ordersDone ?? 0;
-  const qLeft = Math.max(0, (state.itemPool?.length ?? 0));
-  el('hd-q-left').textContent = qLeft;
+  
+  // Vykreslení časovače
+  if (state.gameTimeLeft !== undefined && el('hd-time-left')) {
+    const m = Math.floor(state.gameTimeLeft / 60).toString().padStart(2, '0');
+    const s = (state.gameTimeLeft % 60).toString().padStart(2, '0');
+    el('hd-time-left').textContent = `${m}:${s}`;
+  }
 
   // orders (host vidí vše co je ve state, o mazání starších 10s se stará tick timer)
   const orders = state.orders ?? [];
@@ -659,7 +678,8 @@ function renderHostDash(state) {
     const pct = Math.max(0, (o.timeLeft / o.totalTime) * 100);
     const fc = pct>50?'var(--green)':pct>25?'var(--accent2)':'var(--red)';
     const curStepLabel = o.done ? '✅ Done' : o.expired ? '❌ Expired' : (o.steps[o.currentStep]||'');
-    const owner = o.claimedBy ? (sdk.room.getPlayer(o.claimedBy)?.name || 'Unknown') : null;
+    // Použijeme uložené jméno (pokud existuje), takže nezmizí po dokončení/expiraci
+    const owner = o.claimedByName || (o.claimedBy ? (sdk.room.getPlayer(o.claimedBy)?.name) : null);
     return `<div class="hd-ord">
       <div class="hd-ord-name">${esc(o.name)}</div>
       <div class="hd-ord-step">${esc(curStepLabel)} ${o.done||o.expired?'':'('+o.timeLeft+'s)'} ${owner ? ` • 👨‍🍳 ${esc(owner)}` : ' • ⏳ Free'}</div>
@@ -1321,8 +1341,8 @@ function renderPlayerHud(state) {
     ? `🎯 Next: ${nextStep} for ${myOrder.name}`
     : '📋 Pick a free order card to start';
 
-  // orders (zde pro hráče vyfiltrujeme hotové a vypršené rovnou, aby z HUDu zmizely okamžitě)
-  const orders=(state.orders??[]).filter(o=>!o.expired && !o.done);
+  // orders (Hráč vidí pouze volné objednávky a svoji aktivní. Hotové/cizí se skrývají)
+  const orders=(state.orders??[]).filter(o=>!o.expired && !o.done && (!o.claimedBy || o.claimedBy === playerData.myId));
   el('hud-orders').innerHTML = orders.map(o=>{
     const pct=Math.max(0,(o.timeLeft/o.totalTime)*100);
     const fc=pct>50?'var(--green)':pct>25?'var(--accent2)':'var(--red)';
@@ -1367,7 +1387,7 @@ function syncMeshes(state) {
 // ─────────────────────────────────────────────────────────
 //  SETTINGS UI LISTENERS
 // ─────────────────────────────────────────────────────────
-['s-timer','s-order-time','s-q-count','s-shuffle'].forEach(id=>{
+['s-timer','s-order-time','s-game-time','s-shuffle'].forEach(id=>{
   el(id)?.addEventListener('change',()=>pushSettings().catch(()=>{}));
 });
 el('hd-end-btn')?.addEventListener('click', async ()=>{
@@ -1389,9 +1409,6 @@ sdk.onInit(async (init) => {
   if (init.role==='host') {
     hostData.init=init;
     showScreen('host-settings');
-    const total=Math.max(1,Number(init.items?.length??1));
-    el('s-q-count').setAttribute('max',String(total));
-    el('s-q-count').value=String(Math.min(20,total));
     await pushSettings();
     await sdk.room.hostReady();
     return;
@@ -1410,7 +1427,7 @@ sdk.onStartGameRequested(async ()=>{
   const S=sdk.settings.get()??{};
   const timerSec  = Math.max(5,  Number(S.timerSec??20));
   const orderTime = Math.max(30, Number(S.orderTime??90));
-  const qPerPlayer= Math.max(1,  Number(S.qPerPlayer??20));
+  const gameTimeMin = Math.max(1, Number(S.gameTimeMin??5));
   const doShuffle = Boolean(S.doShuffle);
 
   const sourceItems=hostData.init?.items??[];
@@ -1429,7 +1446,7 @@ sdk.onStartGameRequested(async ()=>{
     phase:'playing',
     timerSec,
     orderTime,
-    qPerPlayer,
+    gameTimeLeft: gameTimeMin * 60, // Celkový čas hry ve vteřinách
     scores,
     teamScore:0,
     totalCorrect:0,
@@ -1442,8 +1459,7 @@ sdk.onStartGameRequested(async ()=>{
     playerActiveOrder:{},  // playerId -> claimed order id
     orders: initialOrders,
     playerPositions:{},
-    feed:[],
-    itemPool: itemPool.slice(0, qPerPlayer), // for display count only
+    feed:[]
   });
 
   showScreen('host-dash');
@@ -1502,6 +1518,7 @@ sdk.onPlayerAction(async (playerId, action)=>{
       const target = (d.orders || []).find(o => o.id === orderId && !o.done && !o.expired);
       if (!target || target.claimedBy || d.playerActiveOrder[playerId]) return;
       target.claimedBy = playerId;
+      target.claimedByName = sdk.room.getPlayer(playerId)?.name || 'Chef'; // Uložení jména navždy
       d.playerActiveOrder[playerId] = orderId;
     });
     await sdk.host.sendEvent(playerId, { type: 'claim_result', data: { ok: true, orderId } });
@@ -1577,11 +1594,9 @@ sdk.onPlayerAction(async (playerId, action)=>{
       return;
     }
     const idx=st.playerQIdx?.[playerId]??0;
-    if (idx>=queue.length||idx>=st.qPerPlayer) {
-      await sdk.host.sendEvent(playerId, { type:'no_questions', data:{ stationId:sid } });
-      return;
-    }
-    const item=queue[idx];
+    // Použití modulo zajistí, že otázky nikdy nedojdou, prostě jedou znovu od začátku
+    const item=queue[idx % queue.length]; 
+
     // mark player as busy
     await sdk.host.updateState(d=>{
       if(!d.busyPlayers)d.busyPlayers={};
@@ -1601,7 +1616,8 @@ sdk.onPlayerAction(async (playerId, action)=>{
     const st=sdk.host.getState();
     const idx=st.playerQIdx?.[playerId]??0;
     const queue=st.playerQueues?.[playerId]??[];
-    const item=queue[idx];
+    if (!queue.length) return;
+    const item=queue[idx % queue.length];
     if (!item) return;
     const pname=sdk.room.getPlayers().find(p=>p.id===playerId)?.name??'Someone';
 
@@ -1640,18 +1656,7 @@ sdk.onPlayerAction(async (playerId, action)=>{
     await sdk.host.sendEvent(playerId, { type:'answer_result', data: revealData });
     renderHostDash(sdk.host.getState());
 
-    // Check if game is over (all players exhausted their queues)
-    const latestState=sdk.host.getState();
-    const allDone=sdk.room.getPlayers().every(p=>{
-      const qi=latestState.playerQIdx?.[p.id]??0;
-      return qi>=(latestState.playerQueues?.[p.id]?.length??0)||qi>=latestState.qPerPlayer;
-    });
-    if (allDone) {
-      stopOrderTick();
-      await sdk.host.updateState(d=>{ d.phase='finished'; });
-      showScreen('host-finished');
-      renderLB('hf-board', sdk.host.getState());
-    }
+    // (Původní konec hry podle otázek odstraněn, hra končí čistě podle timeru ve startOrderTick)
     return;
   }
 });
