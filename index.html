@@ -589,22 +589,42 @@ function startOrderTick() {
     const state = sdk.host.getState();
     if (!state || state.phase === 'finished') { clearInterval(hostData.orderTick); hostData.orderTick=null; return; }
     let changed = false;
+    const now = Date.now();
+    
     for (const ord of state.orders) {
       if (ord.done || ord.expired) continue;
       ord.timeLeft--;
       changed = true;
       if (ord.timeLeft <= 0) {
         ord.expired = true;
+        ord.finishedAt = now; // Zaznamenáme čas vypršení pro host obrazovku
         if (ord.claimedBy && state.playerActiveOrder) delete state.playerActiveOrder[ord.claimedBy];
         state.teamScore = Math.max(0, (state.teamScore??0) - 80);
         pushFeed(state, { type:'order_expired', ordName: ord.name });
-        // spawn replacement
-        const newOrd = makeOrder(state.orderTime);
-        state.orders.push(newOrd);
       }
     }
-    // remove old expired after grace
-    state.orders = state.orders.filter(o => !o.expired || o.timeLeft > -5);
+
+    // 1. Úklid objednávek z paměti až 10 vteřin po dokončení/vypršení (pro host dashboard)
+    const oldLength = state.orders.length;
+    state.orders = state.orders.filter(o => !(o.done || o.expired) || (o.finishedAt != null && now - o.finishedAt < 10000));
+    if (state.orders.length !== oldLength) changed = true;
+
+    // 2. Dynamické doplňování objednávek
+    const playerCount = sdk.room.getPlayers().length || 1;
+    const targetOrders = Math.max(2, playerCount * 2);
+
+    // Vždy okamžitě udržujeme alespoň 2
+    while (state.orders.filter(o => !o.done && !o.expired).length < 2) {
+      state.orders.push(makeOrder(state.orderTime));
+      changed = true;
+    }
+
+    // Plynulé "stresující" doplňování až do maxima (30% šance za vteřinu vytvořit další)
+    if (state.orders.filter(o => !o.done && !o.expired).length < targetOrders && Math.random() < 0.3) {
+      state.orders.push(makeOrder(state.orderTime));
+      changed = true;
+    }
+
     if (changed) { await sdk.host.setState(state); renderHostDash(state); }
   }, 1000);
 }
@@ -633,8 +653,8 @@ function renderHostDash(state) {
   const qLeft = Math.max(0, (state.itemPool?.length ?? 0));
   el('hd-q-left').textContent = qLeft;
 
-  // orders
-  const orders = (state.orders ?? []).filter(o => !o.expired || o.timeLeft > -3);
+  // orders (host vidí vše co je ve state, o mazání starších 10s se stará tick timer)
+  const orders = state.orders ?? [];
   el('hd-orders-list').innerHTML = orders.map(o => {
     const pct = Math.max(0, (o.timeLeft / o.totalTime) * 100);
     const fc = pct>50?'var(--green)':pct>25?'var(--accent2)':'var(--red)';
@@ -1301,8 +1321,8 @@ function renderPlayerHud(state) {
     ? `🎯 Next: ${nextStep} for ${myOrder.name}`
     : '📋 Pick a free order card to start';
 
-  // orders
-  const orders=(state.orders??[]).filter(o=>!o.expired||o.timeLeft>-3);
+  // orders (zde pro hráče vyfiltrujeme hotové a vypršené rovnou, aby z HUDu zmizely okamžitě)
+  const orders=(state.orders??[]).filter(o=>!o.expired && !o.done);
   el('hud-orders').innerHTML = orders.map(o=>{
     const pct=Math.max(0,(o.timeLeft/o.totalTime)*100);
     const fc=pct>50?'var(--green)':pct>25?'var(--accent2)':'var(--red)';
@@ -1509,14 +1529,14 @@ sdk.onPlayerAction(async (playerId, action)=>{
         const ord=(d.orders||[]).find(o=>o.id===oid&&!o.done&&!o.expired);
         if (ord && ord.steps[ord.currentStep] === 'Service') {
           ord.done=true;
+          ord.finishedAt=Date.now(); // Zaznamenáme čas pro host dashboard
           ord.claimedBy=null;
           d.ordersDone=(d.ordersDone??0)+1;
           d.teamScore=(d.teamScore??0)+200;
           d.scores[playerId]=(d.scores[playerId]??0)+50;
           if (d.playerActiveOrder) delete d.playerActiveOrder[playerId];
           pushFeed(d,{type:'order_done',ordName:ord.name});
-          // spawn new order
-          d.orders.push(makeOrder(d.orderTime));
+          // O spawn nových se automaticky postará startOrderTick()
         }
       }
       if (sid==='fridge') {
