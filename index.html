@@ -1135,6 +1135,10 @@ function applyStun() {
 // ─────────────────────────────────────────────────────────
 let floatTimer=null;
 function floatMsg(text,color='#fff') {
+  // Blokování nových vyskakovacích zpráv, pokud je zrovna otevřený kvíz
+  const quizModal = el('quiz-modal');
+  if (quizModal && quizModal.classList.contains('on')) return;
+
   const e=el('float-msg');
   e.textContent=text; e.style.color=color; e.style.display='block';
   if (floatTimer) clearTimeout(floatTimer);
@@ -1228,6 +1232,10 @@ function openQuiz(item, timerSec, stationId) {
   quizAnswered = false;
   quizSec = timerSec;
   quizTotalSec = timerSec;
+
+  // Okamžitě skrýt jakoukoliv běžící vyskakovací zprávu (např. z lednice)
+  el('float-msg').style.display = 'none';
+  if (floatTimer) clearTimeout(floatTimer);
 
   const meta = STATION_META[stationId]||{label:stationId};
   el('quiz-station-tag').textContent = meta.label;
