@@ -352,8 +352,11 @@
   <section id="kitchen-screen">
     <!-- HUD top -->
     <div id="hud-top">
-      <div id="hud-row1">
-        <span id="hud-score">🏆 Score: 0</span>
+      <div id="hud-row1" style="align-items:flex-start;">
+        <div style="display:flex; flex-direction:column; gap:3px;">
+          <span id="hud-score">🏆 Team: 0</span>
+          <span id="hud-team-stats" style="font-size:11px; color:#aaa; background:rgba(0,0,0,0.5); padding:3px 8px; border-radius:10px;">✅ 0 &nbsp;❌ 0 &nbsp;🛎️ 0</span>
+        </div>
         <span id="hud-q-remaining"></span>
       </div>
       <div id="hud-orders"></div>
@@ -1178,7 +1181,7 @@ function onTapStation(sid) {
         '🥘 Paella': '🍤 Grabbed rice & seafood!'
       };
       const text = ingredients[activeOrder.name] || '🧊 Grabbed ingredients!';
-      floatMsg(text, '#3b82f6');
+      floatMsg(text, '#ffd166'); // Změněno z modré na žlutou pro lepší čitelnost
     } else if (sid === 'service') {
       floatMsg('🛎 Order delivered!', '#22c55e');
     }
@@ -1349,7 +1352,13 @@ window._qAck = () => _submitQuiz({ack:true});
 // ─────────────────────────────────────────────────────────
 function renderPlayerHud(state) {
   if (!state) return;
-  el('hud-score').textContent = `🏆 Score: ${state.teamScore??0}`;
+  
+  // Skóre a týmové statistiky
+  el('hud-score').textContent = `🏆 Team: ${state.teamScore??0}`;
+  if (el('hud-team-stats')) {
+    el('hud-team-stats').innerHTML = `✅ ${state.totalCorrect??0} &nbsp;❌ ${state.totalWrong??0} &nbsp;🛎️ ${state.ordersDone??0}`;
+  }
+  
   const myScore = state.scores?.[playerData.myId]??0;
   el('hud-q-remaining').textContent = `Me: ${myScore} pts`;
   const myOrder = getPlayerActiveOrder(state, playerData.myId);
