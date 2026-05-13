@@ -835,28 +835,53 @@ function initKitchen() {
   if (window.ResizeObserver) { const ro = new ResizeObserver(onResize); ro.observe(canvas); }
   onResize();
 
+  let lastLoop = Date.now();
+
   (function loop(){
     requestAnimationFrame(loop);
-    const t=Date.now()*.001;
-    STATIONS.forEach(d=>{ if(meshByStation[d.id]) meshByStation[d.id].rotation.y=Math.sin(t*.4+d.pos[0])*.04; });
+    const now = Date.now();
+    const dt = Math.min((now - lastLoop) / 1000, 0.1); // Omezení na max 0.1s pro případ záseku
+    lastLoop = now;
+    const t = now * 0.001;
 
-    // Animace chodců na promenádě s vyhýbáním
+    STATIONS.forEach(d=>{ if(meshByStation[d.id]) meshByStation[d.id].rotation.y = Math.sin(t * 0.4 + d.pos[0]) * 0.04; });
+
+    // Animace chodců na promenádě s plynulejším vyhýbáním
     pedestrians.forEach((p, idx) => {
-      // Vyhýbání ostatním chodcům
-      let avoidZ = 0;
+      // Vyhýbání ostatním chodcům pomocí silového odpuzování
+      let forceZ = 0;
       pedestrians.forEach(other => {
-        if (other !== p && Math.abs(p.x - other.x) < 1.5) {
-          avoidZ += (p.z > other.z ? 0.03 : -0.03); // Úhyb na Z ose
+        if (other !== p) {
+          const dx = p.x - other.x;
+          // Pokud jsou blízko sebe na ose X
+          if (Math.abs(dx) < 1.8) {
+            const dz = p.z - other.z;
+            // Pokud jsou blízko sebe na ose Z a nejdou stejným směrem těsně za sebou
+            if (Math.abs(dz) < 0.6) {
+              // Pokud jsme blíže ke středu promenády, uhneme dolů (-Z), jinak nahoru (+Z)
+              forceZ += (p.z > other.z ? 1.0 : -1.0) * (1.8 - Math.abs(dx)) * dt;
+            }
+          }
         }
       });
-      p.z += avoidZ;
-      // Udržení chodců na promenádě (limity osy Z)
+      
+      // Pomalý návrat na původní "pruh" (p.baseZ), pokud zrovna nikomu neuhýbá
+      if (!p.baseZ) p.baseZ = p.z;
+      if (Math.abs(forceZ) < 0.01) {
+         p.z += (p.baseZ - p.z) * dt * 2.0; 
+      } else {
+         p.z += forceZ;
+      }
+
+      // Tvrdé udržení na promenádě (limity osy Z)
       p.z = Math.max(-5.3, Math.min(-3.7, p.z));
 
-      // Pohyb do strany
-      p.x += 0.03 * p.speed * p.dir;
+      // Pohyb do strany nezávislý na frameratu
+      p.x += p.speed * p.dir * dt;
       if (p.dir === 1 && p.x > 22) p.x = -22;
       if (p.dir === -1 && p.x < -22) p.x = 22;
+      
+      // Krok chůze
       p.mesh.position.set(p.x, Math.abs(Math.sin(t * 8 + idx)) * 0.1, p.z);
     });
 
@@ -864,7 +889,7 @@ function initKitchen() {
     let state = null;
     try { state = sdk.room.role === 'player' ? sdk.player.state : (sdk.room.role === 'host' ? sdk.host.getState() : null); } catch(e){}
 
-    // Přidělování a animace zákazníků mačkajících se u Service okénka
+    // Přidělování a animace zákazníků u Service okénka
     if (state && state.orders) {
       const activeOrders = state.orders.filter(o => !o.done && !o.expired);
       const activeIds = activeOrders.map(o => o.id);
@@ -874,11 +899,12 @@ function initKitchen() {
         const c = orderCustomers[oid];
         if (!activeIds.includes(oid) && !c.leaving) {
           c.leaving = true;
-          c.targetX = c.x > 0 ? 25 : -25; // Odejít ven z obrazovky
-          c.targetZ = -4.5; // Vrátit se na promenádu
+          // Nastavíme cíl daleko ven
+          c.targetX = c.x > 0 ? 25 : -25;
+          c.targetZ = -4.5;
         }
 
-        // Odstranit z paměti a scény, pokud už došli pryč mimo obrazovku
+        // Odstranit, pokud už došli daleko (zde zkontrolujeme, zda jsou reálně za 23)
         if (c.leaving && Math.abs(c.x) > 23) {
           scene3.remove(c.mesh);
           delete orderCustomers[oid];
@@ -889,37 +915,55 @@ function initKitchen() {
       activeOrders.forEach(ord => {
         if (!orderCustomers[ord.id]) {
           const g = createPersonMesh();
-          const startX = Math.random() > 0.5 ? 25 : -25; // Objeví se daleko mimo obrazovku
+          const startX = Math.random() > 0.5 ? 25 : -25; // Daleko mimo
           g.position.set(startX, 0, -4.5);
           scene3.add(g);
           orderCustomers[ord.id] = {
             mesh: g,
-            targetX: (Math.random() * 3.5 - 1.75), // Mačkají se náhodně na šířku Service pultu
-            targetZ: -1.5 - Math.random() * 1.5, // Těsně před Service okénkem (z pohledu hloubky)
+            targetX: (Math.random() * 3.5 - 1.75), 
+            targetZ: -1.5 - Math.random() * 1.5,
             x: startX,
             z: -4.5,
             idx: Math.random() * 10,
-            leaving: false
+            leaving: false,
+            // Rychlost pohybu v jednotkách za sekundu
+            moveSpeed: 1.5 + Math.random() * 0.5 
           };
         }
       });
 
-      // Plynulý přesun všech zákazníků s objednávkou (i těch co přichází, i těch co odchází)
+      // Plynulý přesun zákazníků k cíli lineární rychlostí (ne exponenciálním zpomalením)
       for (let oid in orderCustomers) {
         const c = orderCustomers[oid];
-        c.x += (c.targetX - c.x) * 0.04;
-        c.z += (c.targetZ - c.z) * 0.04;
+        
+        // Výpočet vzdálenosti k cíli
+        const dx = c.targetX - c.x;
+        const dz = c.targetZ - c.z;
+        const dist = Math.sqrt(dx*dx + dz*dz);
+        
+        // Pokud je dál než 0.1, posouváme ho pevně definovanou rychlostí
+        let isMoving = false;
+        if (dist > 0.1) {
+           isMoving = true;
+           // Normalizovaný vektor směru * rychlost * uplynulý čas
+           c.x += (dx / dist) * c.moveSpeed * dt;
+           c.z += (dz / dist) * c.moveSpeed * dt;
+        } else {
+           // Došel na místo
+           c.x = c.targetX;
+           c.z = c.targetZ;
+        }
+        
         c.mesh.position.x = c.x;
         c.mesh.position.z = c.z;
         
-        // Mírné skákání při pohybu (když nejsou v cíli)
-        const isMoving = Math.abs(c.targetX - c.x) > 0.2 || Math.abs(c.targetZ - c.z) > 0.2;
-        c.mesh.position.y = isMoving ? Math.abs(Math.sin(t * 10 + c.idx)) * 0.15 : 0;
+        // Pomalejší skákání, jen když se hýbou
+        c.mesh.position.y = isMoving ? Math.abs(Math.sin(t * 8 + c.idx)) * 0.15 : 0;
       }
     }
 
     lerpAllPlayers();
-    ren3.render(scene3,cam3);
+    ren3.render(scene3, cam3);
     updateStationOverlay();
   })();
 
