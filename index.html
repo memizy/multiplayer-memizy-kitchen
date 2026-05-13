@@ -840,11 +840,23 @@ function initKitchen() {
     const t=Date.now()*.001;
     STATIONS.forEach(d=>{ if(meshByStation[d.id]) meshByStation[d.id].rotation.y=Math.sin(t*.4+d.pos[0])*.04; });
 
-    // Animace chodců na promenádě (jen procházejí)
+    // Animace chodců na promenádě s vyhýbáním
     pedestrians.forEach((p, idx) => {
+      // Vyhýbání ostatním chodcům
+      let avoidZ = 0;
+      pedestrians.forEach(other => {
+        if (other !== p && Math.abs(p.x - other.x) < 1.5) {
+          avoidZ += (p.z > other.z ? 0.03 : -0.03); // Úhyb na Z ose
+        }
+      });
+      p.z += avoidZ;
+      // Udržení chodců na promenádě (limity osy Z)
+      p.z = Math.max(-5.3, Math.min(-3.7, p.z));
+
+      // Pohyb do strany
       p.x += 0.03 * p.speed * p.dir;
-      if (p.dir === 1 && p.x > 16) p.x = -16;
-      if (p.dir === -1 && p.x < -16) p.x = 16;
+      if (p.dir === 1 && p.x > 22) p.x = -22;
+      if (p.dir === -1 && p.x < -22) p.x = 22;
       p.mesh.position.set(p.x, Math.abs(Math.sin(t * 8 + idx)) * 0.1, p.z);
     });
 
@@ -857,39 +869,53 @@ function initKitchen() {
       const activeOrders = state.orders.filter(o => !o.done && !o.expired);
       const activeIds = activeOrders.map(o => o.id);
 
-      // Odstranění těch, jejichž objednávka už není (vypršela nebo je doručena)
+      // Odejití těch, jejichž objednávka už není aktivní (vypršela nebo je doručena)
       for (let oid in orderCustomers) {
-        if (!activeIds.includes(oid)) {
-          scene3.remove(orderCustomers[oid].mesh);
+        const c = orderCustomers[oid];
+        if (!activeIds.includes(oid) && !c.leaving) {
+          c.leaving = true;
+          c.targetX = c.x > 0 ? 25 : -25; // Odejít ven z obrazovky
+          c.targetZ = -4.5; // Vrátit se na promenádu
+        }
+
+        // Odstranit z paměti a scény, pokud už došli pryč mimo obrazovku
+        if (c.leaving && Math.abs(c.x) > 23) {
+          scene3.remove(c.mesh);
           delete orderCustomers[oid];
         }
       }
 
-      // Spawn a pohyb těch aktivních k okénku Service
+      // Spawn nových zákazníků
       activeOrders.forEach(ord => {
         if (!orderCustomers[ord.id]) {
           const g = createPersonMesh();
-          // Spawnou se z boku (mimo obraz) a běží k okénku
-          g.position.set((Math.random() > 0.5 ? 14 : -14), 0, -4.5);
+          const startX = Math.random() > 0.5 ? 25 : -25; // Objeví se daleko mimo obrazovku
+          g.position.set(startX, 0, -4.5);
           scene3.add(g);
           orderCustomers[ord.id] = {
             mesh: g,
             targetX: (Math.random() * 3.5 - 1.75), // Mačkají se náhodně na šířku Service pultu
             targetZ: -1.5 - Math.random() * 1.5, // Těsně před Service okénkem (z pohledu hloubky)
-            x: g.position.x,
-            z: g.position.z,
-            idx: Math.random() * 10
+            x: startX,
+            z: -4.5,
+            idx: Math.random() * 10,
+            leaving: false
           };
         }
-        const c = orderCustomers[ord.id];
-        // Plynulý přesun k cílové pozici před pultem
-        c.x += (c.targetX - c.x) * 0.05;
-        c.z += (c.targetZ - c.z) * 0.05;
+      });
+
+      // Plynulý přesun všech zákazníků s objednávkou (i těch co přichází, i těch co odchází)
+      for (let oid in orderCustomers) {
+        const c = orderCustomers[oid];
+        c.x += (c.targetX - c.x) * 0.04;
+        c.z += (c.targetZ - c.z) * 0.04;
         c.mesh.position.x = c.x;
         c.mesh.position.z = c.z;
-        const isMoving = Math.abs(c.targetX - c.x) > 0.1 || Math.abs(c.targetZ - c.z) > 0.1;
-        c.mesh.position.y = isMoving ? Math.abs(Math.sin(t * 10 + c.idx)) * 0.15 : 0; // Skáčou jen když běží k pultu
-      });
+        
+        // Mírné skákání při pohybu (když nejsou v cíli)
+        const isMoving = Math.abs(c.targetX - c.x) > 0.2 || Math.abs(c.targetZ - c.z) > 0.2;
+        c.mesh.position.y = isMoving ? Math.abs(Math.sin(t * 10 + c.idx)) * 0.15 : 0;
+      }
     }
 
     lerpAllPlayers();
