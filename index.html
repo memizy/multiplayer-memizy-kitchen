@@ -599,25 +599,28 @@ function startOrderTick() {
       state.gameTimeLeft--;
       changed = true;
       if (state.gameTimeLeft <= 0) {
-         // Konec hry
+         // Konec hry přes oficiální endGame() - tím se notifikují všichni hráči naráz
          clearInterval(hostData.orderTick); hostData.orderTick = null;
-         state.phase = 'finished';
-         await sdk.host.setState(state);
-         renderHostDash(state);
-         showScreen('host-finished');
-         renderLB('hf-board', state);
+         await sdk.host.endGame({ scores: state.scores??{} });
          return;
       }
     }
-    
+
     for (const ord of state.orders) {
       if (ord.done || ord.expired) continue;
       ord.timeLeft--;
       changed = true;
       if (ord.timeLeft <= 0) {
         ord.expired = true;
-        ord.finishedAt = now; // Zaznamenáme čas vypršení pro host obrazovku
-        if (ord.claimedBy && state.playerActiveOrder) delete state.playerActiveOrder[ord.claimedBy];
+        ord.finishedAt = now; 
+        
+        // Pokud si ji někdo vzal a nestihl ji, strhneme body i jemu
+        if (ord.claimedBy) {
+           if (!state.scores) state.scores = {};
+           state.scores[ord.claimedBy] = Math.max(0, (state.scores[ord.claimedBy]??0) - 80);
+           if (state.playerActiveOrder) delete state.playerActiveOrder[ord.claimedBy];
+        }
+        
         state.teamScore = Math.max(0, (state.teamScore??0) - 80);
         pushFeed(state, { type:'order_expired', ordName: ord.name });
       }
@@ -1366,15 +1369,16 @@ window._qAck = () => _submitQuiz({ack:true});
 function renderPlayerHud(state) {
   if (!state) return;
   
-  // Skóre a zbývající čas
-  el('hud-score').textContent = `🏆 Team: ${state.teamScore??0}`;
+  // Osobní skóre hráče a zbývající čas
+  const myScore = state.scores?.[playerData.myId]??0;
+  el('hud-score').textContent = `🏆 Score: ${myScore}`;
+  
   if (el('hud-time-left') && state.gameTimeLeft !== undefined) {
     const m = Math.floor(Math.max(0, state.gameTimeLeft) / 60).toString().padStart(2, '0');
     const s = (Math.max(0, state.gameTimeLeft) % 60).toString().padStart(2, '0');
     el('hud-time-left').textContent = `⏳ ${m}:${s}`;
   }
   
-  const myScore = state.scores?.[playerData.myId]??0;
   el('hud-q-remaining').textContent = `Me: ${myScore} pts`;
   const myOrder = getPlayerActiveOrder(state, playerData.myId);
   const nextStep=myOrder ? myOrder.steps[myOrder.currentStep] : null;
@@ -1433,14 +1437,12 @@ function syncMeshes(state) {
 });
 el('hd-end-btn')?.addEventListener('click', async ()=>{
   stopOrderTick();
-  await sdk.host.updateState(d=>{ d.phase='finished'; });
-  renderHostDash(sdk.host.getState());
-  showScreen('host-finished');
-  renderLB('hf-board', sdk.host.getState());
+  // Změněno z pouhého lokálního zobrazení na globální ukončení session pro všechny
+  await sdk.host.endGame({ scores: sdk.host.getState()?.scores??{} });
 });
 el('hf-close-btn')?.addEventListener('click', async ()=>{
-  stopOrderTick();
-  await sdk.host.endGame({ scores: sdk.host.getState()?.scores??{} });
+  // Tlačítko Close Room po skončení hry nyní prostě zavře iframe pluginu
+  await sdk.sys.exit();
 });
 
 // ─────────────────────────────────────────────────────────
@@ -1587,11 +1589,11 @@ sdk.onPlayerAction(async (playerId, action)=>{
         const ord=(d.orders||[]).find(o=>o.id===oid&&!o.done&&!o.expired);
         if (ord && ord.steps[ord.currentStep] === 'Service') {
           ord.done=true;
-          ord.finishedAt=Date.now(); // Zaznamenáme čas pro host dashboard
+          ord.finishedAt=Date.now(); 
           ord.claimedBy=null;
           d.ordersDone=(d.ordersDone??0)+1;
           d.teamScore=(d.teamScore??0)+200;
-          d.scores[playerId]=(d.scores[playerId]??0)+50;
+          d.scores[playerId]=(d.scores[playerId]??0)+200; // Změněno z 50 na 200, aby bodování hráče přesně odpovídalo zisku týmu
           if (d.playerActiveOrder) delete d.playerActiveOrder[playerId];
           pushFeed(d,{type:'order_done',ordName:ord.name});
           // O spawn nových se automaticky postará startOrderTick()
