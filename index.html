@@ -213,6 +213,7 @@
     .qbtn:nth-child(3) { background: #14532d; }
     .qbtn:nth-child(4) { background: #78350f; }
     .qbtn.flash-correct { background: var(--green) !important; color: #0b1324; border-color: #fff; }
+    .qbtn.flash-error { background: var(--red) !important; color: #fff; border-color: #fff; }
     .qbtn.flash-wrong { opacity: .4; }
     .qsub { background: var(--accent); border: none; border-radius: 10px; padding: 11px 24px; font-size: 14px; font-weight: 700; color: #fff; cursor: pointer; }
     .qinput { width: 100%; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 10px 13px; color: #fff; font-size: 14px; }
@@ -1757,7 +1758,20 @@ sdk.onEvent((event)=>{
       const btns=el('quiz-choices')?.querySelectorAll('.qbtn')||[];
       btns.forEach((b,i)=>{
         b.disabled=true;
-        if(i===correctIndex){ b.classList.remove('flash-wrong'); b.classList.add('flash-correct'); }
+        
+        // Pokud toto bylo námi vybrané tlačítko (má od kliknutí zelenou třídu), 
+        // ale není to správný index, změníme ho na červené
+        if (b.classList.contains('flash-correct') && i !== correctIndex) {
+          b.classList.remove('flash-correct');
+          b.classList.add('flash-error');
+        }
+        
+        // Skutečně správnou odpověď obarvíme vždy zeleně
+        if(i===correctIndex){ 
+          b.classList.remove('flash-wrong'); 
+          b.classList.remove('flash-error');
+          b.classList.add('flash-correct'); 
+        }
       });
     }
 
