@@ -4,6 +4,8 @@ A self-contained **Memizy multiplayer plugin**: a cooperative **3D restaurant ki
 
 Single HTML page (`index.html`): manifest, styles, host/player logic, and a **Three.js** scene (boardwalk, sea, counters, NPCs).
 
+https://memizy.github.io/multiplayer-memizy-kitchen/
+
 ## What the plugin does
 
 - The **host** configures parameters and starts the game through Memizy; during play they see a live **dashboard** (game clock, team score, correct/wrong counts, orders completed, order list, players, activity feed).
